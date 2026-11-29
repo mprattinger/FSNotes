@@ -1,6 +1,5 @@
 ﻿@page "/"
 @page "/{note}"
-@using Blazorise
 @using FSNotes.UI.Common.Contexts
 @using FSNotes.UI.Features.Storage.Services
 @inject IStorageService StorageService
@@ -8,17 +7,14 @@
 
 <div class="container">
     <div class="top">
-        <FsText Placeholder="Title" @bind-Value="title" style="width: 600px;" />
+        <FsText Label="Title" @bind-Value="title" style="width: 600px;" />
         <div class="actions">
             <FsButton Appearance="FsAppearance.Action" OnClick="SaveNote">Save</FsButton>
             <FsButton Appearance="FsAppearance.Danger">Cancel</FsButton>
         </div>
     </div>
     <div class="md-container">
-        <Markdown @bind-Value="markdownContent"
-                  Class="md-editor"
-                  ImageUploadChanged="@OnImageUpdateChanged"
-                  ImageUploadEnded="@OnImageUploadEnded" />
+
     </div>
 </div>
 
@@ -74,40 +70,40 @@
         NavigationManager.NavigateTo($"/{notePathEncoded}", true);
     }
 
-    async Task OnImageUpdateChanged(FileChangedEventArgs e)
-    {
-        try
-        {
-            foreach (var file in e.Files)
-            {
-                using (var stream = new System.IO.MemoryStream())
-                {
-                    const long maxFileSize = 10 * 1024 * 1024; // 10 MB
-                    using var readStream = file.OpenReadStream(maxAllowedSize: maxFileSize);
-                    using var memoryStream = new MemoryStream();
+    // async Task OnImageUpdateChanged(FileChangedEventArgs e)
+    // {
+    //     try
+    //     {
+    //         foreach (var file in e.Files)
+    //         {
+    //             using (var stream = new System.IO.MemoryStream())
+    //             {
+    //                 const long maxFileSize = 10 * 1024 * 1024; 10 MB
+    //                 using var readStream = file.OpenReadStream(maxAllowedSize: maxFileSize);
+    //                 using var memoryStream = new MemoryStream();
 
-                    await readStream.CopyToAsync(memoryStream);
-                    memoryStream.Position = 0; // Reset position before reading in StorageService
+    //                 await readStream.CopyToAsync(memoryStream);
+    //                 memoryStream.Position = 0; Reset position before reading in StorageService
 
-                    var result = StorageService.StoreImage(null, memoryStream);
-                    imgUploadUrl = result;
-                }                
-            }
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Error uploading image: {ex.Message}");
-        }
-    }
+    //                 var result = StorageService.StoreImage(null, memoryStream);
+    //                 imgUploadUrl = result;
+    //             }                
+    //         }
+    //     }
+    //     catch (Exception ex)
+    //     {
+    //         Console.WriteLine($"Error uploading image: {ex.Message}");
+    //     }
+    // }
 
-    Task OnImageUploadEnded(FileEndedEventArgs e)
-    {
-        // We need to report back to Markdown that upload is done. We do this by setting the UploadUrl.
-        // NOTE: Since we're faking the upload in this demo we will just set some dummy UploadUrl.
-        e.File.UploadUrl = imgUploadUrl;
+    // Task OnImageUploadEnded(FileEndedEventArgs e)
+    // {
+    //     We need to report back to Markdown that upload is done. We do this by setting the UploadUrl.
+    //     NOTE: Since we're faking the upload in this demo we will just set some dummy UploadUrl.
+    //     e.File.UploadUrl = imgUploadUrl;
 
-        imgUploadUrl = "";
+    //     imgUploadUrl = "";
 
-        return Task.CompletedTask;
-    }
+    //     return Task.CompletedTask;
+    // }
 }

@@ -1,0 +1,85 @@
+﻿@using FSNotes.UI.Common.Contexts
+@using FSNotes.UI.Features.Storage.Models
+@using FSNotes.UI.Features.Storage.Services
+@inject IStorageService StorageService
+@implements IDisposable
+
+<div>
+    <FsTree TItem="StorageNode" Items="_items" AccessibleLabel="Notes" ItemClickRequested="RequestClick" ItemClicked="Clicked" />
+</div>
+
+@code {
+    private IReadOnlyList<FsTreeItem<StorageNode>> _items = [];
+
+    [CascadingParameter]
+    public ApplicationContext? Context { get; set; }
+
+    override protected void OnInitialized()
+    {
+        if (Context is not null)
+        {
+            Context.StorageUpdated += onContextChanged;
+        }
+
+        _items = CreateTreeItems(StorageService.RootTree.Children);
+    }
+
+    private void RequestClick(FsTreeItemClickRequestEventArgs<StorageNode> args)
+    {
+        if(args.Item.Value!.IsFile)
+        {
+            args.Decision = FsTreeDecision.Allow;
+            return;
+        }
+
+        args.Decision = FsTreeDecision.Deny;
+    }
+
+    private void Clicked(FsTreeItemClickedEventArgs<StorageNode> args)
+    {
+        
+    }
+
+    private void ExpansionRequested(FsTreeExpansionRequestEventArgs<StorageNode> args)
+    {
+        if (args.Item.Value!.IsFile)
+        {
+            args.Decision = FsTreeDecision.Deny;
+            return;
+        }
+        args.Decision = FsTreeDecision.Allow;
+    }
+
+    void onContextChanged()
+    {
+        _items = CreateTreeItems(StorageService.RootTree.Children);
+
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private static IReadOnlyList<FsTreeItem<StorageNode>> CreateTreeItems(IEnumerable<StorageNode> nodes)
+    {
+        return nodes.Select(CreateTreeItem).ToList();
+    }
+
+    private static FsTreeItem<StorageNode> CreateTreeItem(StorageNode node)
+    {
+        return new FsTreeItem<StorageNode>
+        {
+            Value = node,
+            Text = node.Name,
+            Id = node.FullPath,
+            ShowActions = true,
+            IsExpandable = !node.IsFile,
+            Children = CreateTreeItems(node.Children)
+        };
+    }
+
+    public void Dispose()
+    {
+        if (Context is not null)
+        {
+            Context.StorageUpdated -= onContextChanged;
+        }
+    }
+}

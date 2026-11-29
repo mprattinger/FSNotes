@@ -1,11 +1,11 @@
 ﻿@using FSNotes.UI.Common.Contexts
-@using FSNotes.UI.Features.Structure.Components
+@using FSNotes.UI.Features.Storage
 @inherits LayoutComponentBase
 
 <CascadingValue Value="context">
     <div class="container">
         <div class="side">
-            <StructureComponent />
+            <StorageNodeTree />
         </div>
         <main>
             @Body
@@ -20,6 +20,8 @@
 </div>
 
 @code {
+    
+
     ApplicationContext? context;
 
     protected override void OnInitialized()
