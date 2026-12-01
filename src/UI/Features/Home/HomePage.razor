@@ -1,27 +1,38 @@
 ﻿@page "/"
 @page "/{note}"
+@using System.Text.RegularExpressions
 @using FSNotes.UI.Common.Contexts
+@using FSNotes.UI.Features.Storage.Components
 @using FSNotes.UI.Features.Storage.Services
 @inject IStorageService StorageService
 @inject NavigationManager NavigationManager
 
-<div class="container">
-    <div class="top">
-        <FsText Label="Title" @bind-Value="title" style="width: 600px;" />
-        <div class="actions">
-            <FsButton Appearance="FsAppearance.Action" OnClick="SaveNote">Save</FsButton>
-            <FsButton Appearance="FsAppearance.Danger">Cancel</FsButton>
+<PageTitle>@title - FSNotes</PageTitle>
+
+<div class="note-page">
+    <div class="note-eyebrow">@(draft ? "DRAFT" : "NOTE")</div>
+    <div class="note-header">
+        <div class="note-title">
+            <FsText Label="Title" @bind-Value="title" />
+        </div>
+        <div class="note-actions">
+            <FsButton Appearance="FsAppearance.Secondary">Cancel</FsButton>
+            <FsButton Appearance="FsAppearance.Primary" OnClick="SaveNote">Save</FsButton>
         </div>
     </div>
-    <div class="md-container">
-
-    </div>
+    <FsPanel Class="note-editor">
+        <FsMarkdownEditor Label="Content" @bind-Value="markdownContent" Rows="30" ProcessPasteAsync="processImageAsync" />
+    </FsPanel>
 </div>
+
+<FolderSelector @ref="folderSelector" />
 
 @code {
     private string title = "NewNote";
     private string markdownContent = "";
     private string imgUploadUrl = "";
+    private bool draft = false;
+    private FolderSelector folderSelector = default!;
 
     [CascadingParameter]
     public ApplicationContext? Context { get; set; }
@@ -35,6 +46,7 @@
         {
             title = "NewNote";
             markdownContent = "";
+            draft = true;
             return;
         }
 
@@ -43,6 +55,15 @@
 
         //The notePath is the full Path to the note, we need the file name which is the title of the note. but also the path to load the content of the note.
         var fileInfo = new FileInfo(notePath);
+
+        if(!fileInfo.Exists)
+        {
+            title = Note;
+            markdownContent = "";
+            draft = true;
+            return;
+        }
+
         title = Path.GetFileNameWithoutExtension(fileInfo.Name);
         var path = fileInfo.Directory;
 
@@ -51,9 +72,35 @@
         markdownContent = content;
     }
 
-    void SaveNote()
+    async Task SaveNote()
     {
+        //Should we ask for path confirmation?
+        //Maybe only if it was a new note
+        var folder = await folderSelector.
+
         var notePath = StorageService.CreateNote(title, "", markdownContent);
+
+        //Now that we have a valid saved note
+        //If this was a draft befor, we nee to go thru and rename the images in the note to match the new note name.
+        var noteName = Path.GetFileNameWithoutExtension(notePath);
+
+        //Find all temporary (Guid.png) images in the markdownContent and rename them to match the new note name
+        var tempImages = GetImagesFromMarkdown(markdownContent).Where(IsTempImage).ToList();
+        if (tempImages.Count > 0)
+        {
+            foreach (var imageUrl in tempImages)
+            {
+                var oldFileName = Path.GetFileName(imageUrl);
+                var movedPath = await StorageService.MoveImageAsync(oldFileName, CreateImageName(noteName));
+
+                //Keep the url format as it is in the markdown, only swap the file name
+                var newUrl = imageUrl[..^oldFileName.Length] + Path.GetFileName(movedPath);
+                markdownContent = markdownContent.Replace(imageUrl, newUrl);
+            }
+
+            //Persist the updated image paths
+            StorageService.CreateNote(noteName, Path.GetDirectoryName(notePath) ?? "", markdownContent);
+        }
 
         if (Context is not null)
         {
@@ -70,40 +117,57 @@
         NavigationManager.NavigateTo($"/{notePathEncoded}", true);
     }
 
-    // async Task OnImageUpdateChanged(FileChangedEventArgs e)
-    // {
-    //     try
-    //     {
-    //         foreach (var file in e.Files)
-    //         {
-    //             using (var stream = new System.IO.MemoryStream())
-    //             {
-    //                 const long maxFileSize = 10 * 1024 * 1024; 10 MB
-    //                 using var readStream = file.OpenReadStream(maxAllowedSize: maxFileSize);
-    //                 using var memoryStream = new MemoryStream();
+    // Matches ![alt](url) and ![alt](url "title") / ![alt](<url with spaces>)
+    private static readonly Regex MarkdownImageRegex = new(
+        @"!\[[^\]]*\]\(\s*(?:<(?<url>[^>]+)>|(?<url>[^)\s]+))(?:\s+(?:""[^""]*""|'[^']*'))?\s*\)",
+        RegexOptions.Compiled);
 
-    //                 await readStream.CopyToAsync(memoryStream);
-    //                 memoryStream.Position = 0; Reset position before reading in StorageService
+    /// <summary>
+    /// Returns the distinct image URLs/paths referenced in the given markdown, in order of appearance.
+    /// </summary>
+    private static List<string> GetImagesFromMarkdown(string markdown)
+    {
+        if (string.IsNullOrWhiteSpace(markdown))
+            return [];
 
-    //                 var result = StorageService.StoreImage(null, memoryStream);
-    //                 imgUploadUrl = result;
-    //             }                
-    //         }
-    //     }
-    //     catch (Exception ex)
-    //     {
-    //         Console.WriteLine($"Error uploading image: {ex.Message}");
-    //     }
-    // }
+        return MarkdownImageRegex.Matches(markdown)
+            .Select(m => m.Groups["url"].Value.Trim())
+            .Where(url => !string.IsNullOrEmpty(url))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
 
-    // Task OnImageUploadEnded(FileEndedEventArgs e)
-    // {
-    //     We need to report back to Markdown that upload is done. We do this by setting the UploadUrl.
-    //     NOTE: Since we're faking the upload in this demo we will just set some dummy UploadUrl.
-    //     e.File.UploadUrl = imgUploadUrl;
+    /// <summary>
+    /// Temporary images are stored as {Guid}.png while the note is still a draft.
+    /// </summary>
+    private static bool IsTempImage(string imageUrl)
+    {
+        var fileName = Path.GetFileName(imageUrl);
+        return string.Equals(Path.GetExtension(fileName), ".png", StringComparison.OrdinalIgnoreCase)
+            && Guid.TryParse(Path.GetFileNameWithoutExtension(fileName), out _);
+    }
 
-    //     imgUploadUrl = "";
+    private static string CreateImageName(string noteName) => $"{noteName}_{DateTime.Now:yyyyMMdd_HHmmss}.png";
 
-    //     return Task.CompletedTask;
-    // }
+    private async Task<string> processImageAsync(FsMarkdownPaste image)
+    {
+        //If note is draft, use a GUID
+        //Later we need to go thru the md file and rename the images
+        string imageName = "";
+        if(draft)
+        {
+            imageName = Guid.NewGuid().ToString() + ".png";
+        }
+
+        if (!string.IsNullOrWhiteSpace(Note) && !draft)
+        {
+            //Use note name and timestamp
+            imageName = CreateImageName(title);
+        }
+
+        using var memoryStream = new MemoryStream(image.Data);
+        var result = await StorageService.StoreImageAsync(imageName, memoryStream);
+
+        return result;
+    }
 }

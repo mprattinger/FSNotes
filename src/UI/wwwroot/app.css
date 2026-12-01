@@ -2,7 +2,16 @@
 
 html,
 body {
-    font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    margin: 0;
+    font-family: var(--fs-font-family);
+    font-size: .92rem;
+    line-height: 1.6;
+    background: var(--fs-color-background);
+    color: var(--fs-color-text);
+}
+
+a {
+    color: var(--fs-color-primary);
 }
 
 .blazor-error-boundary {

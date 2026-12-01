@@ -160,18 +160,60 @@ public class StorageService : IStorageService
         fileInfo.Delete();
     }
 
-    public string StoreImage(string? name, MemoryStream image)
+    //public string StoreImage(string? name, MemoryStream image)
+    //{
+    //    var imageName = name ?? $"image_{DateTime.UtcNow:d}_{DateTime.UtcNow:t}";
+
+    //    var imagePath = Path.Combine(_imageRoot, imageName);
+
+    //    using (var fileStream = new FileStream(imagePath, FileMode.Create, FileAccess.Write))
+    //    {
+    //        image.WriteTo(fileStream);
+    //    }
+
+    //    return imagePath;
+    //}
+
+    public async Task<string> StoreImageAsync(
+    string? name, MemoryStream image, CancellationToken cancellationToken = default)
     {
         var imageName = name ?? $"image_{DateTime.UtcNow:d}_{DateTime.UtcNow:t}";
-
         var imagePath = Path.Combine(_imageRoot, imageName);
 
-        using (var fileStream = new FileStream(imagePath, FileMode.Create, FileAccess.Write))
-        {
-            image.WriteTo(fileStream);
-        }
+        await File.WriteAllBytesAsync(imagePath, image.ToArray(), cancellationToken);
 
         return imagePath;
+    }
+
+    public Task<string> MoveImageAsync(
+    string? name, string? newName, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            throw new ArgumentException("Image name cannot be empty.", nameof(name));
+        if (string.IsNullOrWhiteSpace(newName))
+            throw new ArgumentException("New image name cannot be empty.", nameof(newName));
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        //Only file names are relevant, all images live in the central image folder
+        var sourcePath = Path.Combine(_imageRoot, Path.GetFileName(name));
+        if (!File.Exists(sourcePath))
+            throw new FileNotFoundException($"Image '{name}' does not exist.", sourcePath);
+
+        //Never overwrite an existing image, append a counter instead (e.g. two images pasted in the same second)
+        var targetFileName = Path.GetFileName(newName);
+        var baseName = Path.GetFileNameWithoutExtension(targetFileName);
+        var extension = Path.GetExtension(targetFileName);
+        var targetPath = Path.Combine(_imageRoot, targetFileName);
+        var counter = 1;
+        while (File.Exists(targetPath))
+        {
+            targetPath = Path.Combine(_imageRoot, $"{baseName}_{counter++}{extension}");
+        }
+
+        File.Move(sourcePath, targetPath);
+
+        return Task.FromResult(targetPath);
     }
 
     public StorageSearchResult? NoteExists(string note)

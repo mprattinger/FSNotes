@@ -1,0 +1,23 @@
+﻿@using FSNotes.UI.Common.Contexts
+@using FSNotes.UI.Features.Storage.Models
+
+<FsModal @ref="_modal" Title="Pick a folder">
+    <div>
+
+    </div>
+</FsModal>
+
+@code {
+    private FsModal _modal = default!;
+    private IReadOnlyList<FsTreeItem<StorageNode>> _items = [];
+
+    [CascadingParameter]
+    public ApplicationContext? Context { get; set; }
+
+    public async Task<string> PickFolderAsync()
+    {
+        await _modal.OpenAsync();
+
+        return "";
+    }
+}

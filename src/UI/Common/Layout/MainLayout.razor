@@ -1,13 +1,18 @@
 ﻿@using FSNotes.UI.Common.Contexts
-@using FSNotes.UI.Features.Storage
+@using FSNotes.UI.Features.Storage.Components
 @inherits LayoutComponentBase
 
 <CascadingValue Value="context">
-    <div class="container">
-        <div class="side">
+    <div class="shell">
+        <aside class="side">
+            <a class="brand" href="/">
+                <span class="brand-mark">N</span>
+                <span>FSNotes<span class="brand-sub">MARKDOWN</span></span>
+            </a>
+            <div class="side-label">NOTES</div>
             <StorageNodeTree />
-        </div>
-        <main>
+        </aside>
+        <main class="workspace">
             @Body
         </main>
     </div>

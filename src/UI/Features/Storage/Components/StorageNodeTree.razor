@@ -5,7 +5,31 @@
 @implements IDisposable
 
 <div>
-    <FsTree TItem="StorageNode" Items="_items" AccessibleLabel="Notes" ItemClickRequested="RequestClick" ItemClicked="Clicked" />
+    <FsTree TItem="StorageNode" Items="_items" AccessibleLabel="Notes" ItemClickRequested="RequestClick" ItemClicked="Clicked">
+        <Actions Context="node">
+            @if (!node.Value!.IsFile)
+            {
+                <FsContextMenu>
+                    <Icon><Plus /></Icon>
+                    <ChildContent>
+                        <div class="plus-container">
+                            <div role="menuitem">New Folder</div>
+                            <div>New Note</div>
+                        </div>
+                    </ChildContent>
+                </FsContextMenu>
+            }
+            <FsContextMenu>
+                <Icon><Ellipsis /></Icon>
+                <ChildContent>
+                    <div class="ellipse-container">
+                        <div role="menuitem">New Folder</div>
+                        <div>New Note</div>
+                    </div>
+                </ChildContent>
+            </FsContextMenu>
+        </Actions>
+    </FsTree>
 </div>
 
 @code {
@@ -26,7 +50,7 @@
 
     private void RequestClick(FsTreeItemClickRequestEventArgs<StorageNode> args)
     {
-        if(args.Item.Value!.IsFile)
+        if (args.Item.Value!.IsFile)
         {
             args.Decision = FsTreeDecision.Allow;
             return;

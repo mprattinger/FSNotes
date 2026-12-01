@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <Folder Include="wwwroot\notes\" />
+    <Folder Include="wwwroot\notes_root\images\" />
     <Folder Include="wwwroot\notes_root\notes\Work\KI\" />
   </ItemGroup>
 

@@ -24,7 +24,9 @@ public interface IStorageService
     void MoveFolder(string folder, string parent);
     void DeleteNote(string note);
     void DeleteFolder(string folder);
-    string StoreImage(string? name, MemoryStream image);
+    //string StoreImage(string? name, MemoryStream image);
+    Task<string> StoreImageAsync(string? name, MemoryStream image, CancellationToken cancellationToken = default);
+    Task<string> MoveImageAsync(string? name, string? newName, CancellationToken cancellationToken = default);
     StorageSearchResult? FolderExists(string folder);
     StorageSearchResult? NoteExists(string note);
     IEnumerable<StorageSearchResult> Search(string searchTerm);
