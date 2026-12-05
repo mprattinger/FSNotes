@@ -1,0 +1,9 @@
+::deep .current-folder {
+    display: flex;
+    margin-top: .5rem;
+    margin-bottom: .5rem;
+
+    & > .content {
+        flex:1;
+    }
+}

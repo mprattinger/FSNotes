@@ -1,0 +1,100 @@
+﻿@page "/notes/{file}"
+@using FSNotes.UI.Common.Contexts
+@using FSNotes.UI.Features.Storage.Services
+@inject IStorageService StorageService
+
+<PageTitle>@title - FSNotes</PageTitle>
+
+<div class="note-page">
+    <div class="note-eyebrow">@(draft ? "DRAFT" : "NOTE")</div>
+    <div class="note-header">
+        <div class="note-title">
+            <FsText Label="Title" @bind-Value="title" />
+        </div>
+        <div class="note-actions">
+            @if (viewMode == false && (title != "NewNote" || !string.IsNullOrWhiteSpace(markdownContent)))
+            {
+                <FsButton Appearance="FsAppearance.Secondary">Cancel</FsButton>
+                <FsButton Appearance="FsAppearance.Primary" OnClick="SaveNote">Save</FsButton>
+            }
+        </div>
+    </div>
+    
+    <FsPanel Class="note-editor">
+        @if (viewMode)
+        {
+            <div>@markdownContent</div>
+        }
+        else
+        {
+            <FsMarkdownEditor Label="Content" @bind-Value="markdownContent" Rows="30" ProcessPasteAsync="processImageAsync" />
+        }
+    </FsPanel>
+    
+</div>
+
+@code {
+    private string currentFile = "";
+    private string title = "";
+    private string markdownContent = "";
+    private bool viewMode = false;
+    private bool draft = true;
+
+    [CascadingParameter]
+    public ApplicationContext? Context { get; set; }
+
+    [Parameter]
+    public string File { get; set; } = "";
+
+    protected override void OnParametersSet()
+    {
+        currentFile = File;
+
+        if (File.EndsWith(".md"))
+        {
+            //Existing not, load the content in view mode
+            //The filename is the title of the note, we need to remove the .md extension to get the title.
+            title = Path.GetFileNameWithoutExtension(File);
+            viewMode = true;
+            draft = false;
+
+            markdownContent = StorageService.GetNote(Path.GetFileName(File), Path.GetDirectoryName(File) ?? "");
+        }
+        else
+        {
+            //New note, the file is the folder
+            title = "NewNote";
+            viewMode = false;
+            draft = true;
+        }
+    }
+
+    void SaveNote()
+    {
+        
+    }
+
+    private async Task<string> processImageAsync(FsMarkdownPaste image)
+    {
+        //If note is draft, use a GUID
+        //Later we need to go thru the md file and rename the images
+        string imageName = "";
+        if (draft)
+        {
+            imageName = Guid.NewGuid().ToString() + ".png";
+        }
+
+        if (!string.IsNullOrWhiteSpace(File) && !draft)
+        {
+            //Use note name and timestamp
+            imageName = CreateImageName(title);
+        }
+
+        using var memoryStream = new MemoryStream(image.Data);
+        var result = await StorageService.StoreImageAsync(imageName, memoryStream);
+
+        return result;
+    }
+
+    private static string CreateImageName(string noteName) => $"{noteName}_{DateTime.Now:yyyyMMdd_HHmmss}.png";
+}

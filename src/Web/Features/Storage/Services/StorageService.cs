@@ -17,9 +17,9 @@ public class StorageService : IStorageService
 
     public StorageNode RootTree { get; private set; } = new();
 
-    string IStorageService.GetRootPath => throw new NotImplementedException();
+    public string GetRootPath => _docRoot;
 
-    public string GetRootPath() => _docRoot;
+    //public string GetRootPath() => _docRoot;
 
     public StorageService(IWebHostEnvironment env)
     {

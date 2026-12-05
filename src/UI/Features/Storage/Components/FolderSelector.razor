@@ -1,23 +1,142 @@
 ﻿@using FSNotes.UI.Common.Contexts
 @using FSNotes.UI.Features.Storage.Models
+@using FSNotes.UI.Features.Storage.Services
+@inject IStorageService StorageService
 
 <FsModal @ref="_modal" Title="Pick a folder">
-    <div>
+    <div class="container">
+        @if (newFolderMode)
+        {
+            <FsText Label="New Folder Name" @bind-Value="folderName" />
+        }
+        else
+        {
+            @if (!selected)
+            {
+                <FsTree TItem="StorageNode" Items="_items" AccessibleLabel="Notes" ItemClicked="Clicked">
+                    <Actions Context="node">
+                        <FsButton Compact OnClick="() => CreateNewFolder(node.Value!)"><Plus /></FsButton>
+                    </Actions>
+                </FsTree>  
+            }
+        }
 
+        @if (selected)
+        {
+            <div class="current-folder">
+                <div class="content">
+                @($"{currentFolder} {folderName}".Trim()) 
+                </div>
+                <FsButton Compact OnClick="Reset"><Cross /></FsButton>
+            </div>
+        }
+
+        <FsButtonRow>
+            <FsButton Appearance="FsAppearance.Secondary" OnClick="async () => await _modal.CloseAsync(FsCloseReason.CloseButton)">Cancel</FsButton>
+            <FsButton Appearance="FsAppearance.Primary" OnClick="async () => await _modal.CloseAsync(FsCloseReason.Programmatic)">Wählen</FsButton>
+        </FsButtonRow>
     </div>
 </FsModal>
 
 @code {
     private FsModal _modal = default!;
-    private IReadOnlyList<FsTreeItem<StorageNode>> _items = [];
+    private List<FsTreeItem<StorageNode>> _items = [];
+    private bool newFolderMode = false;
+    string currentFolder = "";
+    string folderName = "";
+    bool selected = false;
 
     [CascadingParameter]
     public ApplicationContext? Context { get; set; }
 
-    public async Task<string> PickFolderAsync()
+    public async Task<FolderResult> PickFolderAsync()
     {
-        await _modal.OpenAsync();
+        Reset();
 
-        return "";
+        _items.Clear();
+
+        var childs = CreateTreeItems(StorageService.RootTree.Children.Where(x => !x.IsFile));
+
+        _items.Insert(0, new FsTreeItem<StorageNode>
+        {
+            Value = new StorageNode
+            {
+                Name = "...",
+                FullPath = "",
+                IsFile = false
+            },
+            Text = "...",
+            Id = "root",
+            ShowActions = true,
+            IsExpandable = true,
+            IsClickable = true,
+            IsDraggable = false,
+            Children = childs
+        });
+
+        var result = await _modal.OpenAndWaitForCloseAsync();
+        if (result != FsCloseReason.Programmatic)
+        {
+            return result;
+        }
+
+        if(!string.IsNullOrWhiteSpace(folderName))
+        {
+            currentFolder = $"{currentFolder}\\{folderName}";
+        }
+
+        return currentFolder;
     }
+
+    private static FsTreeItem<StorageNode> CreateTreeItem(StorageNode node)
+    {
+        return new FsTreeItem<StorageNode>
+        {
+            Value = node,
+            Text = node.Name,
+            Id = node.FullPath,
+            ShowActions = true,
+            IsExpandable = !node.IsFile,
+            IsClickable = true,
+            IsDraggable = false,
+            Children = CreateTreeItems(node.Children)
+        };
+    }
+
+    private static List<FsTreeItem<StorageNode>> CreateTreeItems(IEnumerable<StorageNode> nodes)
+    {
+        return nodes.Where(x => !x.IsFile).Select(CreateTreeItem).ToList();
+    }
+
+    private void Clicked(FsTreeItemClickedEventArgs<StorageNode> args)
+    {
+        currentFolder = GetDisplayPath(args.Item.Value?.FullPath ?? "");
+        selected = true;
+    }
+
+    private void CreateNewFolder(StorageNode parent)
+    {
+        currentFolder = GetDisplayPath(parent.FullPath);
+        newFolderMode = true;
+        selected = true;
+    }
+
+    private string GetDisplayPath(string path)
+    {
+        if (string.IsNullOrEmpty(path))
+            return "";
+
+        var relativePath = Path.GetRelativePath(StorageService.GetRootPath, path);
+        return relativePath == "." ? "" : relativePath;
+    }
+
+    public void Reset()
+    {
+        currentFolder = "";
+        selected = false;
+
+        
+    }
+
+    public union FolderResult(string, FsCloseReason);
 }

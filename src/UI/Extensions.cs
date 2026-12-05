@@ -1,4 +1,5 @@
 using Blazorise;
+using FlintSoft.Components;
 using FSNotes.UI.Common;
 using FSNotes.UI.Features;
 using Microsoft.Extensions.Hosting;
@@ -15,6 +16,8 @@ public static class Extensions
             options.ProductToken = builder.Configuration["Licensing:BlazoriseProductToken"] ?? throw new InvalidOperationException("Blazorise product token is not configured. Please set the 'Licensing:BlazoriseProductToken' configuration value.");
         })
             .AddEmptyProviders();
+
+        builder.Services.AddFlintSoftComponents();
 
         builder.AddCommon();
         builder.AddFeatures();

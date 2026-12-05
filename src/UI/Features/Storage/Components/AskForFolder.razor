@@ -1,0 +1,28 @@
+﻿<FsModal @ref="_modal" Title="Neuer Ordner">
+    <div class="container">
+        <FsText Label="Ordner Name" @bind-Value="folderName" />
+
+        <FsButtonRow>
+            <FsButton Appearance="FsAppearance.Secondary" OnClick="async () => await _modal.CloseAsync(FsCloseReason.CloseButton)">Cancel</FsButton>
+            <FsButton Appearance="FsAppearance.Primary" OnClick="async () => await _modal.CloseAsync(FsCloseReason.Programmatic)">Wählen</FsButton>
+        </FsButtonRow>
+    </div>
+</FsModal>
+
+@code {
+    private FsModal _modal = default!;
+    private string folderName = "";
+
+    public async Task<string> AskForFolderName()
+    {
+        folderName = "";
+
+        var result = await _modal.OpenAndWaitForCloseAsync();
+        if (result != FsCloseReason.Programmatic)
+        {
+            return "";
+        }
+
+        return folderName;
+    }
+}

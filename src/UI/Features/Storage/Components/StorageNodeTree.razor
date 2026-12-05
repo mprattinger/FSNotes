@@ -2,6 +2,7 @@
 @using FSNotes.UI.Features.Storage.Models
 @using FSNotes.UI.Features.Storage.Services
 @inject IStorageService StorageService
+@inject NavigationManager NavigationManager
 @implements IDisposable
 
 <div>
@@ -13,8 +14,8 @@
                     <Icon><Plus /></Icon>
                     <ChildContent>
                         <div class="plus-container">
-                            <div role="menuitem">New Folder</div>
-                            <div>New Note</div>
+                            <FsButton Appearance="FsAppearance.Secondary" OnClick="async () => await newFolder(node.Value!)">Neuer Ordner</FsButton>
+                            <FsButton Appearance="FsAppearance.Primary" OnClick="async () => await newNote(node.Value!)">Neue Notiz</FsButton>
                         </div>
                     </ChildContent>
                 </FsContextMenu>
@@ -32,8 +33,11 @@
     </FsTree>
 </div>
 
+<AskForFolder @ref="askForFolder" />
+
 @code {
     private IReadOnlyList<FsTreeItem<StorageNode>> _items = [];
+    private AskForFolder askForFolder = default!;
 
     [CascadingParameter]
     public ApplicationContext? Context { get; set; }
@@ -61,7 +65,7 @@
 
     private void Clicked(FsTreeItemClickedEventArgs<StorageNode> args)
     {
-        
+        NavigationManager.NavigateTo($"/notes/{Uri.EscapeDataString(args.Item.Value!.FullPath)}");
     }
 
     private void ExpansionRequested(FsTreeExpansionRequestEventArgs<StorageNode> args)
@@ -76,6 +80,8 @@
 
     void onContextChanged()
     {
+        StorageService.Refresh();
+
         _items = CreateTreeItems(StorageService.RootTree.Children);
 
         _ = InvokeAsync(StateHasChanged);
@@ -97,6 +103,24 @@
             IsExpandable = !node.IsFile,
             Children = CreateTreeItems(node.Children)
         };
+    }
+
+    private async Task newFolder(StorageNode parent)
+    {
+        var folderName = await askForFolder.AskForFolderName();
+        if (string.IsNullOrWhiteSpace(folderName))
+        {
+            return;
+        }
+
+        StorageService.CreateFolder(folderName, parent.FullPath);
+
+        Context?.NotifyStorageUpdated();
+    }
+
+    private async Task newNote(StorageNode parent)
+    {
+        NavigationManager.NavigateTo($"/notes/{Uri.EscapeDataString(parent.FullPath)}");
     }
 
     public void Dispose()

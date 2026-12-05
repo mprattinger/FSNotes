@@ -16,8 +16,12 @@
             <FsText Label="Title" @bind-Value="title" />
         </div>
         <div class="note-actions">
+            @if (title != "NewNote" || !string.IsNullOrWhiteSpace(markdownContent))
+            {
+
             <FsButton Appearance="FsAppearance.Secondary">Cancel</FsButton>
             <FsButton Appearance="FsAppearance.Primary" OnClick="SaveNote">Save</FsButton>
+            }
         </div>
     </div>
     <FsPanel Class="note-editor">
@@ -56,7 +60,7 @@
         //The notePath is the full Path to the note, we need the file name which is the title of the note. but also the path to load the content of the note.
         var fileInfo = new FileInfo(notePath);
 
-        if(!fileInfo.Exists)
+        if (!fileInfo.Exists)
         {
             title = Note;
             markdownContent = "";
@@ -76,9 +80,10 @@
     {
         //Should we ask for path confirmation?
         //Maybe only if it was a new note
-        var folder = await folderSelector.
+        var folder = await folderSelector.PickFolderAsync();
 
         var notePath = StorageService.CreateNote(title, "", markdownContent);
+
 
         //Now that we have a valid saved note
         //If this was a draft befor, we nee to go thru and rename the images in the note to match the new note name.
@@ -154,7 +159,7 @@
         //If note is draft, use a GUID
         //Later we need to go thru the md file and rename the images
         string imageName = "";
-        if(draft)
+        if (draft)
         {
             imageName = Guid.NewGuid().ToString() + ".png";
         }
