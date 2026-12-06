@@ -1,7 +1,9 @@
 ﻿@page "/notes/{file}"
+@using System.Text.RegularExpressions
 @using FSNotes.UI.Common.Contexts
 @using FSNotes.UI.Features.Storage.Services
 @inject IStorageService StorageService
+@inject NavigationManager NavigationManager
 
 <PageTitle>@title - FSNotes</PageTitle>
 
@@ -9,92 +11,158 @@
     <div class="note-eyebrow">@(draft ? "DRAFT" : "NOTE")</div>
     <div class="note-header">
         <div class="note-title">
-            <FsText Label="Title" @bind-Value="title" />
+            <FsText Label="Title" @bind-Value="title" ReadOnly="viewMode" />
         </div>
         <div class="note-actions">
-            @if (viewMode == false && (title != "NewNote" || !string.IsNullOrWhiteSpace(markdownContent)))
+            @if (viewMode)
             {
-                <FsButton Appearance="FsAppearance.Secondary">Cancel</FsButton>
+                <FsButton Appearance="FsAppearance.Primary" OnClick="() => viewMode = false">Edit</FsButton>
+            }
+            else if (title != "NewNote" || !string.IsNullOrWhiteSpace(markdownContent))
+            {
+                <FsButton Appearance="FsAppearance.Secondary" OnClick="Cancel">Cancel</FsButton>
                 <FsButton Appearance="FsAppearance.Primary" OnClick="SaveNote">Save</FsButton>
             }
         </div>
     </div>
-    
+
     <FsPanel Class="note-editor">
         @if (viewMode)
         {
-            <div>@markdownContent</div>
+            <div class="note-view">@markdownContent</div>
         }
         else
         {
             <FsMarkdownEditor Label="Content" @bind-Value="markdownContent" Rows="30" ProcessPasteAsync="processImageAsync" />
         }
     </FsPanel>
-    
 </div>
 
 @code {
-    private string currentFile = "";
     private string title = "";
     private string markdownContent = "";
     private bool viewMode = false;
     private bool draft = true;
 
+    //Full path of the folder the note lives in (set by the tree via the route)
+    private string folder = "";
+
     [CascadingParameter]
     public ApplicationContext? Context { get; set; }
 
+    /// <summary>
+    /// Set by the tree: either the full path of an existing note (*.md) or the full path of the folder for a new note.
+    /// </summary>
     [Parameter]
     public string File { get; set; } = "";
 
-    protected override void OnParametersSet()
-    {
-        currentFile = File;
+    protected override void OnParametersSet() => Load();
 
-        if (File.EndsWith(".md"))
+    private void Load()
+    {
+        var file = Uri.UnescapeDataString(File);
+
+        if (file.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
         {
-            //Existing not, load the content in view mode
-            //The filename is the title of the note, we need to remove the .md extension to get the title.
-            title = Path.GetFileNameWithoutExtension(File);
+            //Existing note, load the content in view mode
+            title = Path.GetFileNameWithoutExtension(file);
+            folder = Path.GetDirectoryName(file) ?? "";
             viewMode = true;
             draft = false;
 
-            markdownContent = StorageService.GetNote(Path.GetFileName(File), Path.GetDirectoryName(File) ?? "");
+            markdownContent = StorageService.GetNote(Path.GetFileName(file), folder);
         }
         else
         {
             //New note, the file is the folder
             title = "NewNote";
+            markdownContent = "";
+            folder = file;
             viewMode = false;
             draft = true;
         }
     }
 
-    void SaveNote()
+    private void Cancel()
     {
-        
-    }
-
-    private async Task<string> processImageAsync(FsMarkdownPaste image)
-    {
-        //If note is draft, use a GUID
-        //Later we need to go thru the md file and rename the images
-        string imageName = "";
         if (draft)
         {
-            imageName = Guid.NewGuid().ToString() + ".png";
+            NavigationManager.NavigateTo("/");
+            return;
         }
 
-        if (!string.IsNullOrWhiteSpace(File) && !draft)
+        Load();
+    }
+
+    async Task SaveNote()
+    {
+        var noteName = NoteNames.ToFileName(title, $"Note {DateTime.Now:yyyy-MM-dd HH-mm}");
+        var notePath = StorageService.CreateNote(noteName, folder, markdownContent);
+        noteName = Path.GetFileNameWithoutExtension(notePath);
+
+        //If this was a draft before, rename the temporary (Guid.png) images to match the note name.
+        var tempImages = GetImagesFromMarkdown(markdownContent).Where(IsTempImage).ToList();
+        if (tempImages.Count > 0)
         {
-            //Use note name and timestamp
-            imageName = CreateImageName(title);
+            foreach (var imageUrl in tempImages)
+            {
+                var oldFileName = Path.GetFileName(imageUrl);
+                var movedPath = await StorageService.MoveImageAsync(oldFileName, CreateImageName(noteName));
+
+                //Keep the url format as it is in the markdown, only swap the file name
+                var newUrl = imageUrl[..^oldFileName.Length] + Path.GetFileName(movedPath);
+                markdownContent = markdownContent.Replace(imageUrl, newUrl);
+            }
+
+            //Persist the updated image paths
+            StorageService.CreateNote(noteName, Path.GetDirectoryName(notePath) ?? "", markdownContent);
         }
 
-        using var memoryStream = new MemoryStream(image.Data);
-        var result = await StorageService.StoreImageAsync(imageName, memoryStream);
+        Context?.NotifyStorageUpdated();
 
-        return result;
+        NavigationManager.NavigateTo($"/notes/{Uri.EscapeDataString(notePath)}");
+    }
+
+    // Matches ![alt](url) and ![alt](url "title") / ![alt](<url with spaces>)
+    private static readonly Regex MarkdownImageRegex = new(
+        @"!\[[^\]]*\]\(\s*(?:<(?<url>[^>]+)>|(?<url>[^)\s]+))(?:\s+(?:""[^""]*""|'[^']*'))?\s*\)",
+        RegexOptions.Compiled);
+
+    /// <summary>
+    /// Returns the distinct image URLs/paths referenced in the given markdown, in order of appearance.
+    /// </summary>
+    private static List<string> GetImagesFromMarkdown(string markdown)
+    {
+        if (string.IsNullOrWhiteSpace(markdown))
+            return [];
+
+        return MarkdownImageRegex.Matches(markdown)
+            .Select(m => m.Groups["url"].Value.Trim())
+            .Where(url => !string.IsNullOrEmpty(url))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Temporary images are stored as {Guid}.png while the note is still a draft.
+    /// </summary>
+    private static bool IsTempImage(string imageUrl)
+    {
+        var fileName = Path.GetFileName(imageUrl);
+        return string.Equals(Path.GetExtension(fileName), ".png", StringComparison.OrdinalIgnoreCase)
+            && Guid.TryParse(Path.GetFileNameWithoutExtension(fileName), out _);
     }
 
     private static string CreateImageName(string noteName) => $"{noteName}_{DateTime.Now:yyyyMMdd_HHmmss}.png";
+
+    private async Task<string> processImageAsync(FsMarkdownPaste image)
+    {
+        //Drafts use a GUID, the images get renamed on save. Existing notes use note name + timestamp.
+        var imageName = draft
+            ? Guid.NewGuid() + ".png"
+            : CreateImageName(title);
+
+        using var memoryStream = new MemoryStream(image.Data);
+        return await StorageService.StoreImageAsync(imageName, memoryStream);
+    }
 }

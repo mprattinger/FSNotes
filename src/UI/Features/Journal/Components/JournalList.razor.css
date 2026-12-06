@@ -1,0 +1,29 @@
+.journal-list {
+    display: flex;
+    flex-direction: column;
+    gap: .75rem;
+}
+
+.journal-list-label {
+    font-size: .63rem;
+    font-weight: 650;
+    letter-spacing: .16em;
+    color: var(--fs-color-primary);
+}
+
+.journal-list-items {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.journal-list-empty {
+    padding: 2rem 0;
+    text-align: center;
+    opacity: .7;
+}
+
+.journal-list-items ::deep .journal-card-active {
+    outline: 2px solid var(--fs-color-primary);
+    outline-offset: -1px;
+}

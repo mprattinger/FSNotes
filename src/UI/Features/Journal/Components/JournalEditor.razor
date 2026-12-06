@@ -1,0 +1,70 @@
+@using FSNotes.UI.Features.Journal.Models
+
+<FsPanel Class="journal-editor" Title="Journal" Badge="@(IsEditing ? "EDITING" : "NEW")">
+    <ChildContent>
+        <div class="journal-editor-fields">
+            <FsText Label="Title" @bind-Value="title" UpdateOnInput="true" />
+            <FsTextArea Label="Entry" @bind-Value="text" UpdateOnInput="true" rows="8" />
+        </div>
+    </ChildContent>
+    <Footer>
+        <FsButtonRow>
+            @if (IsEditing || IsDirty)
+            {
+                <FsButton Appearance="FsAppearance.Secondary" OnClick="Reset" Disabled="Busy">Cancel</FsButton>
+            }
+            <FsButton Appearance="FsAppearance.Primary" OnClick="Save" Disabled="@(Busy || string.IsNullOrWhiteSpace(text))">
+                @(IsEditing ? "Update" : "Save")
+            </FsButton>
+        </FsButtonRow>
+    </Footer>
+</FsPanel>
+
+@code {
+    private Guid editingId = Guid.Empty;
+    private string title = "";
+    private string text = "";
+
+    //Values as they were loaded, to detect unsaved changes
+    private string originalTitle = "";
+    private string originalText = "";
+
+    /// <summary>
+    /// Raised when the user clicks Save/Update. Id is empty for a new entry.
+    /// </summary>
+    [Parameter]
+    public EventCallback<JournalEntry> OnSave { get; set; }
+
+    [Parameter]
+    public bool Busy { get; set; }
+
+    public bool IsEditing => editingId != Guid.Empty;
+    public Guid EditingId => editingId;
+    public bool IsDirty => title != originalTitle || text != originalText;
+
+    /// <summary>
+    /// Moves an existing entry into the editor.
+    /// </summary>
+    public void Load(JournalEntry entry)
+    {
+        editingId = entry.Id;
+        title = originalTitle = entry.Title;
+        text = originalText = entry.Text;
+        StateHasChanged();
+    }
+
+    public void Reset()
+    {
+        editingId = Guid.Empty;
+        title = originalTitle = "";
+        text = originalText = "";
+        StateHasChanged();
+    }
+
+    private Task Save() => OnSave.InvokeAsync(new JournalEntry
+    {
+        Id = editingId,
+        Title = title.Trim(),
+        Text = text,
+    });
+}

@@ -1,178 +1,218 @@
 ﻿@page "/"
-@page "/{note}"
-@using System.Text.RegularExpressions
 @using FSNotes.UI.Common.Contexts
+@using FSNotes.UI.Features.Journal.Components
+@using FSNotes.UI.Features.Journal.Models
+@using FSNotes.UI.Features.Journal.Services
+@using FSNotes.UI.Features.Notes
 @using FSNotes.UI.Features.Storage.Components
 @using FSNotes.UI.Features.Storage.Services
+@inject IJournalService JournalService
 @inject IStorageService StorageService
-@inject NavigationManager NavigationManager
+@inject FsToastService Toasts
 
-<PageTitle>@title - FSNotes</PageTitle>
+<PageTitle>Journal - FSNotes</PageTitle>
 
-<div class="note-page">
-    <div class="note-eyebrow">@(draft ? "DRAFT" : "NOTE")</div>
-    <div class="note-header">
-        <div class="note-title">
-            <FsText Label="Title" @bind-Value="title" />
-        </div>
-        <div class="note-actions">
-            @if (title != "NewNote" || !string.IsNullOrWhiteSpace(markdownContent))
-            {
-
-            <FsButton Appearance="FsAppearance.Secondary">Cancel</FsButton>
-            <FsButton Appearance="FsAppearance.Primary" OnClick="SaveNote">Save</FsButton>
-            }
-        </div>
+<div class="journal-page">
+    <div class="journal-editor-anchor" tabindex="-1" @ref="editorAnchor">
+        <JournalEditor @ref="editor" OnSave="SaveAsync" Busy="busy" />
     </div>
-    <FsPanel Class="note-editor">
-        <FsMarkdownEditor Label="Content" @bind-Value="markdownContent" Rows="30" ProcessPasteAsync="processImageAsync" />
-    </FsPanel>
+
+    <JournalList Entries="entries"
+                 Loading="loading"
+                 Busy="busy"
+                 ActiveId="activeId"
+                 OnEdit="EditAsync"
+                 OnPromote="PromoteAsync"
+                 OnDelete="DeleteAsync" />
 </div>
 
 <FolderSelector @ref="folderSelector" />
+<FsYesNoModal @ref="confirm" />
 
 @code {
-    private string title = "NewNote";
-    private string markdownContent = "";
-    private string imgUploadUrl = "";
-    private bool draft = false;
+    private IReadOnlyList<JournalEntry> entries = [];
+    private bool loading = true;
+    private bool busy;
+    private Guid activeId;
+
+    private JournalEditor editor = default!;
+    private ElementReference editorAnchor;
     private FolderSelector folderSelector = default!;
+    private FsYesNoModal confirm = default!;
 
     [CascadingParameter]
     public ApplicationContext? Context { get; set; }
 
-    [Parameter]
-    public string Note { get; set; } = "";
-
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
-        if (string.IsNullOrWhiteSpace(Note))
-        {
-            title = "NewNote";
-            markdownContent = "";
-            draft = true;
-            return;
-        }
-
-        //The Link is always without the .md extension, so we need to add it back to load the content of the note.
-        var notePath = Uri.UnescapeDataString(Note) + ".md";
-
-        //The notePath is the full Path to the note, we need the file name which is the title of the note. but also the path to load the content of the note.
-        var fileInfo = new FileInfo(notePath);
-
-        if (!fileInfo.Exists)
-        {
-            title = Note;
-            markdownContent = "";
-            draft = true;
-            return;
-        }
-
-        title = Path.GetFileNameWithoutExtension(fileInfo.Name);
-        var path = fileInfo.Directory;
-
-        //Now load the content of the note from the StorageService
-        var content = StorageService.GetNote(fileInfo.Name, path?.FullName ?? "");
-        markdownContent = content;
+        await ReloadAsync();
     }
 
-    async Task SaveNote()
+    private async Task ReloadAsync()
     {
-        //Should we ask for path confirmation?
-        //Maybe only if it was a new note
-        var folder = await folderSelector.PickFolderAsync();
-
-        var notePath = StorageService.CreateNote(title, "", markdownContent);
-
-
-        //Now that we have a valid saved note
-        //If this was a draft befor, we nee to go thru and rename the images in the note to match the new note name.
-        var noteName = Path.GetFileNameWithoutExtension(notePath);
-
-        //Find all temporary (Guid.png) images in the markdownContent and rename them to match the new note name
-        var tempImages = GetImagesFromMarkdown(markdownContent).Where(IsTempImage).ToList();
-        if (tempImages.Count > 0)
+        loading = true;
+        try
         {
-            foreach (var imageUrl in tempImages)
+            entries = await JournalService.GetAllAsync();
+        }
+        catch (Exception ex)
+        {
+            entries = [];
+            Toasts.Show(ex.Message, FsToastStyle.Danger, title: "Could not load the journal");
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task SaveAsync(JournalEntry entry)
+    {
+        if (string.IsNullOrWhiteSpace(entry.Text))
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(entry.Title))
+        {
+            entry.Title = $"Journal {DateTime.Now:yyyy-MM-dd HH:mm}";
+        }
+
+        await RunBusyAsync(async () =>
+        {
+            var isUpdate = entry.Id != Guid.Empty;
+            await JournalService.SaveAsync(entry);
+
+            editor.Reset();
+            activeId = Guid.Empty;
+            await ReloadAsync();
+
+            Toasts.Show(isUpdate ? "Entry updated." : "Entry saved.", FsToastStyle.Success);
+        }, "Could not save the entry");
+    }
+
+    private async Task EditAsync(JournalEntry entry)
+    {
+        if (editor.IsDirty && editor.EditingId != entry.Id)
+        {
+            var discard = await confirm.Open("Discard changes?", "The entry in the editor has unsaved changes. Discard them and edit the selected entry?");
+            if (!discard)
             {
-                var oldFileName = Path.GetFileName(imageUrl);
-                var movedPath = await StorageService.MoveImageAsync(oldFileName, CreateImageName(noteName));
-
-                //Keep the url format as it is in the markdown, only swap the file name
-                var newUrl = imageUrl[..^oldFileName.Length] + Path.GetFileName(movedPath);
-                markdownContent = markdownContent.Replace(imageUrl, newUrl);
+                return;
             }
-
-            //Persist the updated image paths
-            StorageService.CreateNote(noteName, Path.GetDirectoryName(notePath) ?? "", markdownContent);
         }
 
-        if (Context is not null)
-        {
-            Context.NotifyStorageUpdated();
-        }
+        editor.Load(entry);
+        activeId = entry.Id;
 
-        //Make sure to navigate to the current note again
-        //before we can navigate, we need to prepare the path for the note, so we can navigate to it.
-        // Remove the .md extension
-        var notePathWithoutExtension = Path.ChangeExtension(notePath, null);
-
-        var notePathEncoded = Uri.EscapeDataString(notePathWithoutExtension);
-
-        NavigationManager.NavigateTo($"/{notePathEncoded}", true);
+        //Bring the editor into view (focusing the anchor scrolls it into view)
+        await editorAnchor.FocusAsync();
     }
 
-    // Matches ![alt](url) and ![alt](url "title") / ![alt](<url with spaces>)
-    private static readonly Regex MarkdownImageRegex = new(
-        @"!\[[^\]]*\]\(\s*(?:<(?<url>[^>]+)>|(?<url>[^)\s]+))(?:\s+(?:""[^""]*""|'[^']*'))?\s*\)",
-        RegexOptions.Compiled);
-
-    /// <summary>
-    /// Returns the distinct image URLs/paths referenced in the given markdown, in order of appearance.
-    /// </summary>
-    private static List<string> GetImagesFromMarkdown(string markdown)
+    private async Task DeleteAsync(JournalEntry entry)
     {
-        if (string.IsNullOrWhiteSpace(markdown))
-            return [];
-
-        return MarkdownImageRegex.Matches(markdown)
-            .Select(m => m.Groups["url"].Value.Trim())
-            .Where(url => !string.IsNullOrEmpty(url))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-    }
-
-    /// <summary>
-    /// Temporary images are stored as {Guid}.png while the note is still a draft.
-    /// </summary>
-    private static bool IsTempImage(string imageUrl)
-    {
-        var fileName = Path.GetFileName(imageUrl);
-        return string.Equals(Path.GetExtension(fileName), ".png", StringComparison.OrdinalIgnoreCase)
-            && Guid.TryParse(Path.GetFileNameWithoutExtension(fileName), out _);
-    }
-
-    private static string CreateImageName(string noteName) => $"{noteName}_{DateTime.Now:yyyyMMdd_HHmmss}.png";
-
-    private async Task<string> processImageAsync(FsMarkdownPaste image)
-    {
-        //If note is draft, use a GUID
-        //Later we need to go thru the md file and rename the images
-        string imageName = "";
-        if (draft)
+        var ok = await confirm.Open("Delete entry?", $"Delete the journal entry \"{entry.Title}\"? This cannot be undone.");
+        if (!ok)
         {
-            imageName = Guid.NewGuid().ToString() + ".png";
+            return;
         }
 
-        if (!string.IsNullOrWhiteSpace(Note) && !draft)
+        await RunBusyAsync(async () =>
         {
-            //Use note name and timestamp
-            imageName = CreateImageName(title);
+            await JournalService.DeleteAsync(entry.Id);
+            ResetEditorIfEditing(entry.Id);
+            await ReloadAsync();
+
+            Toasts.Show("Entry deleted.", FsToastStyle.Success);
+        }, "Could not delete the entry");
+    }
+
+    private async Task PromoteAsync(JournalEntry entry)
+    {
+        var picked = await folderSelector.PickFolderAsync();
+        if (picked is not string relativeFolder)
+        {
+            return;
         }
 
-        using var memoryStream = new MemoryStream(image.Data);
-        var result = await StorageService.StoreImageAsync(imageName, memoryStream);
+        string folder;
+        try
+        {
+            folder = StorageService.ResolveFolder(relativeFolder);
+        }
+        catch (Exception ex)
+        {
+            Toasts.Show(ex.Message, FsToastStyle.Danger, title: "Invalid folder");
+            return;
+        }
 
-        return result;
+        var noteName = NoteNames.ToFileName(entry.Title, $"Journal {entry.CreatedAt.ToLocalTime():yyyy-MM-dd HH-mm}");
+
+        if (StorageService.NoteExistsInFolder(noteName, folder))
+        {
+            var overwrite = await confirm.Open("Note already exists",
+                $"A note \"{noteName}\" already exists in this folder. Overwrite it? Choose No to keep both.");
+
+            if (!overwrite)
+            {
+                noteName = GetFreeNoteName(noteName, folder);
+            }
+        }
+
+        await RunBusyAsync(async () =>
+        {
+            var content = $"# {entry.Title}{Environment.NewLine}{Environment.NewLine}{entry.Text}";
+            StorageService.CreateNote(noteName, folder, content);
+
+            //Only remove the journal entry once the note is written
+            await JournalService.DeleteAsync(entry.Id);
+            ResetEditorIfEditing(entry.Id);
+
+            Context?.NotifyStorageUpdated();
+            await ReloadAsync();
+
+            Toasts.Show($"\"{noteName}\" was created.", FsToastStyle.Success, title: "Promoted to note");
+        }, "Could not promote the entry");
+    }
+
+    private string GetFreeNoteName(string baseName, string folder)
+    {
+        var counter = 2;
+        var name = $"{baseName} ({counter})";
+        while (StorageService.NoteExistsInFolder(name, folder))
+        {
+            name = $"{baseName} ({++counter})";
+        }
+        return name;
+    }
+
+    private void ResetEditorIfEditing(Guid id)
+    {
+        if (editor.EditingId == id)
+        {
+            editor.Reset();
+        }
+
+        if (activeId == id)
+        {
+            activeId = Guid.Empty;
+        }
+    }
+
+    private async Task RunBusyAsync(Func<Task> action, string errorTitle)
+    {
+        busy = true;
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            Toasts.Show(ex.Message, FsToastStyle.Danger, title: errorTitle);
+        }
+        finally
+        {
+            busy = false;
+        }
     }
 }

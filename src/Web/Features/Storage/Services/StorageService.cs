@@ -248,6 +248,33 @@ public class StorageService : IStorageService
             .SelectMany(kvp => kvp.Value);
     }
 
+    public string ResolveFolder(string relativePath)
+    {
+        var relative = (relativePath ?? "").Trim().TrimStart('\\', '/');
+        var root = Path.GetFullPath(_docRoot);
+        var full = string.IsNullOrEmpty(relative) ? root : Path.GetFullPath(Path.Combine(root, relative));
+
+        //Never leave the notes root (e.g. "..\..")
+        if (!full.Equals(root, StringComparison.OrdinalIgnoreCase)
+            && !full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"Folder '{relativePath}' is outside of the notes root.");
+        }
+
+        Directory.CreateDirectory(full);
+        return full;
+    }
+
+    public bool NoteExistsInFolder(string name, string folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder))
+        {
+            folder = _docRoot;
+        }
+
+        return File.Exists(Path.Combine(folder, $"{name}.md"));
+    }
+
     public void Refresh()
     {
         _flatIndex.Clear();

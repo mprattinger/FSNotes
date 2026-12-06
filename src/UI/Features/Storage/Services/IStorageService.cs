@@ -31,5 +31,16 @@ public interface IStorageService
     StorageSearchResult? NoteExists(string note);
     IEnumerable<StorageSearchResult> Search(string searchTerm);
 
+    /// <summary>
+    /// Turns a folder path relative to the notes root (as returned by the FolderSelector) into a full path
+    /// and makes sure the folder exists. Empty resolves to the notes root.
+    /// </summary>
+    string ResolveFolder(string relativePath);
+
+    /// <summary>
+    /// True if a note with exactly this name exists directly in the given folder (full path).
+    /// </summary>
+    bool NoteExistsInFolder(string name, string folder);
+
     void Refresh();
 }
