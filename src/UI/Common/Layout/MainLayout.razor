@@ -1,10 +1,7 @@
 ﻿@using FSNotes.UI.Common.Contexts
 @using FSNotes.UI.Features.Storage.Components
-@using FSNotes.UI.Features.Storage.Services
 @using Microsoft.AspNetCore.Components.Routing
 @inherits LayoutComponentBase
-@inject IStorageService StorageService
-@inject NavigationManager NavigationManager
 
 <CascadingValue Value="context">
     <div class="shell">
@@ -16,11 +13,9 @@
             <nav class="side-nav" aria-label="Main">
                 <NavLink class="side-link" href="" Match="NavLinkMatch.All">Journal</NavLink>
             </nav>
-            <div class="side-label-row">
-                <div class="side-label">NOTES</div>
-                <FsButton Compact title="New note" aria-label="New note at root level" OnClick="NewRootNote"><Plus /></FsButton>
+            <div class="side-tree">
+                <StorageNodeTree />
             </div>
-            <StorageNodeTree />
         </aside>
         <main class="workspace">
             @Body
@@ -41,11 +36,5 @@
     protected override void OnInitialized()
     {
         context = new ApplicationContext();
-    }
-
-    //Same as "Neue Notiz" in the tree, but with the notes root as folder
-    private void NewRootNote()
-    {
-        NavigationManager.NavigateTo($"/notes/{Uri.EscapeDataString(StorageService.GetRootPath)}");
     }
 }

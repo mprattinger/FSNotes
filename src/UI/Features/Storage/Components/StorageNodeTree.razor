@@ -6,6 +6,19 @@
 @implements IDisposable
 
 <div>
+    <div class="tree-header">
+        <div class="tree-label">NOTES</div>
+        <FsContextMenu AccessibleLabel="Add to notes root">
+            <Icon><Plus /></Icon>
+            <ChildContent>
+                <div class="plus-container">
+                    <FsButton Appearance="FsAppearance.Secondary" OnClick="async () => await newFolder(StorageService.RootTree)">Neuer Ordner</FsButton>
+                    <FsButton Appearance="FsAppearance.Primary" OnClick="async () => await newNote(StorageService.RootTree)">Neue Notiz</FsButton>
+                </div>
+            </ChildContent>
+        </FsContextMenu>
+    </div>
+
     <FsTree TItem="StorageNode" Items="_items" AccessibleLabel="Notes" ItemClickRequested="RequestClick" ItemClicked="Clicked">
         <Actions Context="node">
             @if (!node.Value!.IsFile)

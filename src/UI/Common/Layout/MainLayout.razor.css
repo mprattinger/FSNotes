@@ -78,17 +78,8 @@
     font-weight: 650;
 }
 
-.side-label-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin: 1.6rem 0 .5rem .3rem;
-}
-
-.side-label {
-    font-size: .6rem;
-    letter-spacing: .16em;
-    color: var(--fs-color-muted);
+.side-tree {
+    margin-top: 1.6rem;
 }
 
 .workspace {
@@ -119,7 +110,7 @@
         margin-top: 1rem;
     }
 
-    .side-label-row {
+    .side-tree {
         margin-top: 1rem;
     }
 

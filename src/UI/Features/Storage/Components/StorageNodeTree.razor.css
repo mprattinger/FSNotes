@@ -1,3 +1,16 @@
+.tree-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0 0 .5rem .3rem;
+}
+
+.tree-label {
+    font-size: .6rem;
+    letter-spacing: .16em;
+    color: var(--fs-color-muted);
+}
+
 ::deep .plus-container {
     display: flex;
     flex-direction: column;
