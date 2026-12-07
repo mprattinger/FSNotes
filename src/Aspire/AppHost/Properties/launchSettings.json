@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json.schemastore.org/launchsettings.json",
+  "profiles": {
+    "https": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "launchBrowser": true,
+      "applicationUrl": "https://localhost:17247;http://localhost:15209",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "DOTNET_ENVIRONMENT": "Development",
+        "ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL": "https://localhost:21001",
+        "ASPIRE_DASHBOARD_MCP_ENDPOINT_URL": "https://localhost:23092",
+        "ASPIRE_RESOURCE_SERVICE_ENDPOINT_URL": "https://localhost:22084"
+      }
+    },
+    "http": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "launchBrowser": true,
+      "applicationUrl": "http://localhost:15209",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "DOTNET_ENVIRONMENT": "Development",
+        "ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL": "http://localhost:19187",
+        "ASPIRE_DASHBOARD_MCP_ENDPOINT_URL": "http://localhost:18014",
+        "ASPIRE_RESOURCE_SERVICE_ENDPOINT_URL": "http://localhost:20219"
+      }
+    }
+  }
+}

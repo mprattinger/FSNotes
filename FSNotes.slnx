@@ -3,6 +3,14 @@
   <Folder Name="/src/App/">
     <Project Path="src/App/FSNotes.App/FSNotes.App.csproj" Id="ed2ee012-0e2a-445d-ab31-c71b4f272fa4" />
   </Folder>
+  <Folder Name="/src/Aspire/">
+    <Project Path="src/Aspire/AppHost/AppHost.csproj" />
+    <Project Path="src/Aspire/MigrationWorker/MigrationWorker.csproj" />
+    <Project Path="src/Aspire/ServiceDefaults/ServiceDefaults.csproj" />
+  </Folder>
+  <Folder Name="/src/Core/">
+    <Project Path="src/Core/FSNotes.Core.csproj" />
+  </Folder>
   <Folder Name="/src/UI/">
     <Project Path="src/UI/FSNotes.UI.csproj" />
   </Folder>

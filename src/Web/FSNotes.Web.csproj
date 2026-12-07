@@ -8,15 +8,17 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Blazorise.Markdown" Version="2.4.3" />
-  </ItemGroup>
-
-  <ItemGroup>
+    <ProjectReference Include="..\Core\FSNotes.Core.csproj" />
     <ProjectReference Include="..\UI\FSNotes.UI.csproj" />
   </ItemGroup>
 
   <ItemGroup>
+    <Folder Include="Infrastructure\Persistence\Configurations\" />
     <Folder Include="wwwroot\notes_root\notes\Work\KI\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
   </ItemGroup>
 
   <PropertyGroup>

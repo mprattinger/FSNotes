@@ -1,6 +1,4 @@
-﻿using FSNotes.UI.Features.Storage.Models;
-
-namespace FSNotes.UI.Features.Storage.Services;
+﻿namespace FSNotes.Core.Storage.Interfaces;
 
 public interface IStorageService
 {

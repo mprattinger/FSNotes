@@ -1,6 +1,4 @@
-using FSNotes.UI.Features.Journal.Models;
-
-namespace FSNotes.UI.Features.Journal.Services;
+﻿namespace FSNotes.Core.Common.Interfaces;
 
 public interface IJournalService
 {
