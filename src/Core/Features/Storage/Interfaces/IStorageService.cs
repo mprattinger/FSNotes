@@ -1,4 +1,7 @@
-﻿namespace FSNotes.Core.Storage.Interfaces;
+﻿using FSNotes.Core.Common.Domains;
+using FSNotes.Core.Features.Storage.Models;
+
+namespace FSNotes.Core.Features.Storage.Interfaces;
 
 public interface IStorageService
 {

@@ -1,6 +1,5 @@
-﻿@using FSNotes.UI.Common.Contexts
-@using FSNotes.UI.Features.Storage.Models
-@using FSNotes.UI.Features.Storage.Services
+﻿@using FSNotes.Core.Features.Storage.Interfaces
+@using FSNotes.UI.Common.Contexts
 @inject IStorageService StorageService
 
 <FsModal @ref="_modal" Title="Pick a folder">
@@ -59,12 +58,7 @@
 
         _items.Insert(0, new FsTreeItem<StorageNode>
         {
-            Value = new StorageNode
-            {
-                Name = "...",
-                FullPath = "",
-                IsFile = false
-            },
+            Value = new StorageNode("...", "", false, 0),
             Text = "...",
             Id = "root",
             ShowActions = true,

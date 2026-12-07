@@ -1,4 +1,4 @@
-using FSNotes.UI.Features.Journal.Services;
+using FSNotes.Core.Common.Interfaces;
 using FSNotes.Web.Features.Journal.Services;
 
 namespace FSNotes.Web.Features.Journal;

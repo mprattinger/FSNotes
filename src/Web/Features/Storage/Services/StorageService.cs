@@ -1,5 +1,6 @@
-﻿using FSNotes.UI.Features.Storage.Models;
-using FSNotes.UI.Features.Storage.Services;
+﻿using FSNotes.Core.Common.Domains;
+using FSNotes.Core.Features.Storage.Interfaces;
+using FSNotes.Core.Features.Storage.Models;
 
 namespace FSNotes.Web.Features.Storage.Services;
 
@@ -15,7 +16,7 @@ public class StorageService : IStorageService
 
     private readonly Dictionary<string, List<StorageSearchResult>> _flatIndex = [with(StringComparer.OrdinalIgnoreCase)];
 
-    public StorageNode RootTree { get; private set; } = new();
+    public StorageNode RootTree { get; private set; }
 
     public string GetRootPath => _docRoot;
 
@@ -25,6 +26,8 @@ public class StorageService : IStorageService
     {
         _docRoot = Path.Combine(env.WebRootPath, DOCROOT, NOTESROOT);
         _imageRoot = Path.Combine(env.WebRootPath, DOCROOT, ASSETROOT, IMAGESROOT);
+
+        RootTree = new("...", _docRoot, false, 0);
 
         Refresh();
     }
@@ -286,20 +289,14 @@ public class StorageService : IStorageService
         }
         else
         {
-            RootTree = new StorageNode { Name = "docroot", FullPath = _docRoot, IsFile = false, Level = 0 };
+            RootTree = new StorageNode("docroot", _docRoot, false, 0);
         }
     }
 
     private StorageNode traverseDirectory(DirectoryInfo dirInfo, int level)
     {
         var newLevel = level + 1;
-        var folderNode = new StorageNode
-        {
-            Name = dirInfo.Name,
-            FullPath = dirInfo.FullName,
-            IsFile = false,
-            Level = newLevel
-        };
+        var folderNode = new StorageNode(dirInfo.Name, dirInfo.FullName, false, newLevel);
 
         // Add folder to the flattened search index
         addToIndex(folderNode.Name, folderNode.FullPath, isFile: folderNode.IsFile);
@@ -318,13 +315,7 @@ public class StorageService : IStorageService
         foreach (var file in dirInfo.GetFiles("*.md"))
         {
             var noteName = Path.GetFileNameWithoutExtension(file.Name);
-            var fileNode = new StorageNode
-            {
-                Name = noteName,
-                FullPath = file.FullName,
-                IsFile = true,
-                Level = newLevel + 1
-            };
+            var fileNode = new StorageNode(noteName, file.FullName, true, newLevel + 1);
 
             folderNode.Children.Add(fileNode);
 

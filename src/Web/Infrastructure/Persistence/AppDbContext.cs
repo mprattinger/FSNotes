@@ -1,9 +1,11 @@
-﻿using FlintSoft.Components.Icons;
+﻿using FSNotes.Core.Common.Abstractions;
+using FSNotes.Core.Common.Errors;
+using FSNotes.Core.Common.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
 namespace FSNotes.Web.Infrastructure.Persistence;
 
-public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
+public class AppDbContext(DbContextOptions<AppDbContext> options, IDateTimeProvider dateTimeProvider) : DbContext(options)
 {
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -20,14 +22,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             {
                 if (entry.State == EntityState.Added)
                 {
-                    if (entry.Entity is not Tenant and not User)
-                    {
-                        var tenantProperty = entry.Property(entity => entity.TenantId);
-                        if (tenantProperty.CurrentValue == Guid.Empty)
-                        {
-                            tenantProperty.CurrentValue = await GetRequiredCurrentTenantIdAsync(cancellationToken);
-                        }
-                    }
+                    //if (entry.Entity is not Tenant and not User)
+                    //{
+                    //    var tenantProperty = entry.Property(entity => entity.TenantId);
+                    //    if (tenantProperty.CurrentValue == Guid.Empty)
+                    //    {
+                    //        tenantProperty.CurrentValue = await GetRequiredCurrentTenantIdAsync(cancellationToken);
+                    //    }
+                    //}
 
                     entry.Property(nameof(Entity.CreatedAt)).CurrentValue = utcNow;
                     entry.Property(nameof(Entity.UpdatedAt)).CurrentValue = utcNow;

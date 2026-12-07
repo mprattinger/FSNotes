@@ -9,20 +9,12 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Remove="Features\Structure\Models\**" />
-    <Compile Remove="Features\Structure\Services\**" />
-    <Content Remove="Features\Structure\Models\**" />
-    <Content Remove="Features\Structure\Services\**" />
-    <EmbeddedResource Remove="Features\Structure\Models\**" />
-    <EmbeddedResource Remove="Features\Structure\Services\**" />
-    <None Remove="Features\Structure\Models\**" />
-    <None Remove="Features\Structure\Services\**" />
+    <PackageReference Include="FlintSoft.Components" Version="2.0.38" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.0" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Blazorise.Markdown" Version="2.4.3" />
-    <PackageReference Include="FlintSoft.Components" Version="2.0.35" />
-    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="11.0.0" />
-    <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.0" />
+    <ProjectReference Include="..\Core\FSNotes.Core.csproj" />
   </ItemGroup>
 </Project>

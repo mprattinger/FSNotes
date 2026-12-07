@@ -1,3 +1,5 @@
+using FSNotes.Core;
+using FSNotes.Core.Infrastructure;
 using FSNotes.UI;
 using FSNotes.Web.Common;
 using FSNotes.Web.Common.Layout;
@@ -12,7 +14,9 @@ builder.Services.AddRazorComponents()
 
 builder.AddCommon();
 builder.AddFeatures();
+builder.AddInfrastructure();
 
+builder.AddCore();
 builder.AddUI();
 
 var app = builder.Build();

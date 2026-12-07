@@ -1,4 +1,3 @@
-@using FSNotes.UI.Features.Journal.Models
 
 <FsPanel Class="journal-editor"
          Title="@(IsEditing ? $"Journal · {editingName}" : "Journal")"
@@ -33,7 +32,7 @@
     /// Raised when the user clicks Save/Update. Id is empty for a new entry.
     /// </summary>
     [Parameter]
-    public EventCallback<JournalEntry> OnSave { get; set; }
+    public EventCallback<JournalEntity> OnSave { get; set; }
 
     [Parameter]
     public bool Busy { get; set; }
@@ -45,10 +44,10 @@
     /// <summary>
     /// Moves an existing entry into the editor.
     /// </summary>
-    public void Load(JournalEntry entry)
+    public void Load(JournalEntity entry)
     {
         editingId = entry.Id;
-        editingName = entry.DisplayName;
+        editingName = entry.Text;
         text = originalText = entry.Text;
         StateHasChanged();
     }
@@ -58,12 +57,7 @@
         editingId = Guid.Empty;
         editingName = "";
         text = originalText = "";
-        StateHasChanged();
     }
 
-    private Task Save() => OnSave.InvokeAsync(new JournalEntry
-    {
-        Id = editingId,
-        Text = text,
-    });
+    private Task Save() => OnSave.InvokeAsync(new JournalEntity(text));
 }

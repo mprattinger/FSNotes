@@ -2,15 +2,15 @@
 
 namespace FSNotes.Core.Common.Domains;
 
-public class Storage : AggregateRoot
+public class StorageNode : AggregateRoot
 {
     public string Name { get; private set; } = string.Empty;
     public string FullPath { get; private set; } = string.Empty;
     public bool IsFile { get; private set; }
     public int Level { get; private set; }
-    public List<Storage> Children { get; private set; } = [];
+    public List<StorageNode> Children { get; private set; } = [];
 
-    public Storage(string name, string fullPath, bool isFile, int level, Guid? id = null) : base(id ?? Guid.CreateVersion7())
+    public StorageNode(string name, string fullPath, bool isFile, int level, Guid? id = null) : base(id ?? Guid.CreateVersion7())
     {
         Name = name;
         FullPath = fullPath;
@@ -38,15 +38,15 @@ public class Storage : AggregateRoot
         Level = level;
     }
 
-    public void AddChild(Storage child)
+    public void AddChild(StorageNode child)
     {
         Children.Add(child);
     }
 
-    public void RemoveChild(Storage child)
+    public void RemoveChild(StorageNode child)
     {
         Children.Remove(child);
     }
 
-    protected Storage() { }
+    protected StorageNode() { }
 }

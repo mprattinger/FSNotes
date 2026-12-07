@@ -1,6 +1,6 @@
+using FSNotes.Core.Common.Domains;
+using FSNotes.Core.Common.Interfaces;
 using System.Text.Json;
-using FSNotes.UI.Features.Journal.Models;
-using FSNotes.UI.Features.Journal.Services;
 
 namespace FSNotes.Web.Features.Journal.Services;
 
@@ -36,7 +36,7 @@ public class JournalService : IJournalService
         _filePath = Path.Combine(folder, JournalFile);
     }
 
-    public async Task<IReadOnlyList<JournalEntry>> GetAllAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<JournalEntity>> GetAllAsync(CancellationToken cancellationToken = default)
     {
         await _lock.WaitAsync(cancellationToken);
         try
@@ -50,7 +50,7 @@ public class JournalService : IJournalService
         }
     }
 
-    public async Task<JournalEntry?> GetAsync(Guid id, CancellationToken cancellationToken = default)
+    public async Task<JournalEntity?> GetAsync(Guid id, CancellationToken cancellationToken = default)
     {
         await _lock.WaitAsync(cancellationToken);
         try
@@ -64,7 +64,7 @@ public class JournalService : IJournalService
         }
     }
 
-    public async Task<JournalEntry> SaveAsync(JournalEntry entry, CancellationToken cancellationToken = default)
+    public async Task<JournalEntity> SaveAsync(JournalEntity entry, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(entry);
 
@@ -75,24 +75,16 @@ public class JournalService : IJournalService
             var now = DateTimeOffset.Now;
 
             var existing = entry.Id == Guid.Empty ? null : entries.FirstOrDefault(e => e.Id == entry.Id);
-            JournalEntry stored;
+            JournalEntity stored;
 
             if (existing is null)
             {
-                stored = new JournalEntry
-                {
-                    Id = entry.Id == Guid.Empty ? Guid.NewGuid() : entry.Id,
-                    Text = entry.Text,
-                    CreatedAt = now,
-                    UpdatedAt = now,
-                    User = CurrentUser,
-                };
+                stored = new JournalEntity(entry.Text);
                 entries.Add(stored);
             }
             else
             {
                 existing.Text = entry.Text;
-                existing.UpdatedAt = now;
                 stored = existing;
             }
 
@@ -122,7 +114,7 @@ public class JournalService : IJournalService
         }
     }
 
-    private async Task<List<JournalEntry>> ReadAllAsync(CancellationToken cancellationToken)
+    private async Task<List<JournalEntity>> ReadAllAsync(CancellationToken cancellationToken)
     {
         if (!File.Exists(_filePath))
         {
@@ -137,7 +129,7 @@ public class JournalService : IJournalService
                 return [];
             }
 
-            return await JsonSerializer.DeserializeAsync<List<JournalEntry>>(stream, JsonOptions, cancellationToken) ?? [];
+            return await JsonSerializer.DeserializeAsync<List<JournalEntity>>(stream, JsonOptions, cancellationToken) ?? [];
         }
         catch (JsonException ex)
         {
@@ -149,7 +141,7 @@ public class JournalService : IJournalService
         }
     }
 
-    private async Task WriteAllAsync(List<JournalEntry> entries, CancellationToken cancellationToken)
+    private async Task WriteAllAsync(List<JournalEntity> entries, CancellationToken cancellationToken)
     {
         //Write to a temp file first, then replace, so a crash never leaves a half-written journal.
         var tempPath = _filePath + ".tmp";
@@ -161,12 +153,5 @@ public class JournalService : IJournalService
         File.Move(tempPath, _filePath, overwrite: true);
     }
 
-    private static JournalEntry Copy(JournalEntry e) => new()
-    {
-        Id = e.Id,
-        Text = e.Text,
-        CreatedAt = e.CreatedAt,
-        UpdatedAt = e.UpdatedAt,
-        User = e.User,
-    };
+    private static JournalEntity Copy(JournalEntity e) => new(e.Text);
 }

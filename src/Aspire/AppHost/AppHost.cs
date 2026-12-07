@@ -15,11 +15,13 @@ postgres.WithPgAdmin(c =>
 
 var database = postgres.AddDatabase("notesdb");
 
-var worker = builder.AddDotnetProject("migrationworker", "../MigrationWorker/MigrationWorker.csproj");
+var worker = builder.AddDotnetProject("migrationworker", "../MigrationWorker/MigrationWorker.csproj")
+    .WaitFor(database)
+    .WithReference(database);
 
-builder.AddDotnetProject("web", "../../Web/FSNotes.Web")
+builder.AddDotnetProject("web", "../../Web/FSNotes.Web.csproj")
     .WithReference(database)
-    .WaitForCompletion(database)
+    .WaitFor(database)
     .WaitForCompletion(worker);
 
 builder.Build().Run();

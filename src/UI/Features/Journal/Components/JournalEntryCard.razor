@@ -1,7 +1,6 @@
-@using FSNotes.UI.Features.Journal.Models
 
 <FsPanel Class="@($"journal-card {(Active ? "journal-card-active" : "")}")"
-         Title="@Entry.DisplayName">
+         Title="@Entry.Text">
     <HeaderActions>
         <div class="journal-card-actions">
             <FsButton Compact Appearance="FsAppearance.Action" OnClick="() => OnEdit.InvokeAsync(Entry)" Disabled="Busy">Edit</FsButton>
@@ -17,7 +16,7 @@
                 @(expanded ? "Show less" : "Show more")
             </button>
         }
-        @if (Entry.UpdatedAt > Entry.CreatedAt.AddSeconds(1))
+        @if (Entry.UpdatedAt > Entry.CreatedAt?.AddSeconds(1))
         {
             <div class="journal-card-meta">Edited @Entry.UpdatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</div>
         }
@@ -28,7 +27,7 @@
     private bool expanded;
 
     [Parameter, EditorRequired]
-    public JournalEntry Entry { get; set; } = default!;
+    public JournalEntity Entry { get; set; } = default!;
 
     /// <summary>
     /// Highlights the card (e.g. while the entry is loaded in the editor).
@@ -40,13 +39,13 @@
     public bool Busy { get; set; }
 
     [Parameter]
-    public EventCallback<JournalEntry> OnEdit { get; set; }
+    public EventCallback<JournalEntity> OnEdit { get; set; }
 
     [Parameter]
-    public EventCallback<JournalEntry> OnPromote { get; set; }
+    public EventCallback<JournalEntity> OnPromote { get; set; }
 
     [Parameter]
-    public EventCallback<JournalEntry> OnDelete { get; set; }
+    public EventCallback<JournalEntity> OnDelete { get; set; }
 
     //Rough check, the clamp itself is done in CSS
     private bool IsLong => Entry.Text.Length > 400 || Entry.Text.Count(c => c == '\n') >= 6;

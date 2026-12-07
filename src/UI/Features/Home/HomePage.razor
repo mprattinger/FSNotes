@@ -1,11 +1,9 @@
 ﻿@page "/"
+@using FSNotes.Core.Features.Storage.Interfaces
 @using FSNotes.UI.Common.Contexts
 @using FSNotes.UI.Features.Journal.Components
-@using FSNotes.UI.Features.Journal.Models
-@using FSNotes.UI.Features.Journal.Services
 @using FSNotes.UI.Features.Notes
 @using FSNotes.UI.Features.Storage.Components
-@using FSNotes.UI.Features.Storage.Services
 @inject IJournalService JournalService
 @inject IStorageService StorageService
 @inject FsToastService Toasts
@@ -30,7 +28,7 @@
 <FsYesNoModal @ref="confirm" />
 
 @code {
-    private IReadOnlyList<JournalEntry> entries = [];
+    private IReadOnlyList<JournalEntity> entries = [];
     private bool loading = true;
     private bool busy;
     private Guid activeId;
@@ -66,7 +64,7 @@
         }
     }
 
-    private async Task SaveAsync(JournalEntry entry)
+    private async Task SaveAsync(JournalEntity entry)
     {
         if (string.IsNullOrWhiteSpace(entry.Text))
         {
@@ -86,7 +84,7 @@
         }, "Could not save the entry");
     }
 
-    private async Task EditAsync(JournalEntry entry)
+    private async Task EditAsync(JournalEntity entry)
     {
         if (editor.IsDirty && editor.EditingId != entry.Id)
         {
@@ -104,9 +102,9 @@
         await editorAnchor.FocusAsync();
     }
 
-    private async Task DeleteAsync(JournalEntry entry)
+    private async Task DeleteAsync(JournalEntity entry)
     {
-        var ok = await confirm.Open("Delete entry?", $"Delete the journal entry from {entry.DisplayName}? This cannot be undone.");
+        var ok = await confirm.Open("Delete entry?", $"Delete the journal entry from {entry.Text}? This cannot be undone.");
         if (!ok)
         {
             return;
@@ -122,7 +120,7 @@
         }, "Could not delete the entry");
     }
 
-    private async Task PromoteAsync(JournalEntry entry)
+    private async Task PromoteAsync(JournalEntity entry)
     {
         var picked = await folderSelector.PickFolderAsync();
         if (picked is not string relativeFolder)
@@ -143,7 +141,7 @@
 
         //Journal entries have no title: the note is named after the entry's date and time
         //(':' is not allowed in file names, so the file name uses '-' for the time)
-        var noteName = NoteNames.ToFileName($"{entry.CreatedAt.ToLocalTime():yyyy-MM-dd HH-mm}", "Journal");
+        var noteName = NoteNames.ToFileName($"{entry.CreatedAt?.ToLocalTime():yyyy-MM-dd HH-mm}", "Journal");
 
         if (StorageService.NoteExistsInFolder(noteName, folder))
         {
@@ -158,7 +156,7 @@
 
         await RunBusyAsync(async () =>
         {
-            var content = $"# {entry.DisplayName}{Environment.NewLine}{Environment.NewLine}{entry.Text}";
+            var content = $"# {entry.Text}{Environment.NewLine}{Environment.NewLine}{entry.Text}";
             StorageService.CreateNote(noteName, folder, content);
 
             //Only remove the journal entry once the note is written

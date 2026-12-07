@@ -1,4 +1,4 @@
-﻿using FSNotes.UI.Features.Storage.Services;
+﻿using FSNotes.Core.Features.Storage.Interfaces;
 using FSNotes.Web.Features.Storage.Services;
 
 namespace FSNotes.Web.Features.Storage;
