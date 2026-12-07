@@ -82,7 +82,6 @@ public class JournalService : IJournalService
                 stored = new JournalEntry
                 {
                     Id = entry.Id == Guid.Empty ? Guid.NewGuid() : entry.Id,
-                    Title = entry.Title,
                     Text = entry.Text,
                     CreatedAt = now,
                     UpdatedAt = now,
@@ -92,7 +91,6 @@ public class JournalService : IJournalService
             }
             else
             {
-                existing.Title = entry.Title;
                 existing.Text = entry.Text;
                 existing.UpdatedAt = now;
                 stored = existing;
@@ -166,7 +164,6 @@ public class JournalService : IJournalService
     private static JournalEntry Copy(JournalEntry e) => new()
     {
         Id = e.Id,
-        Title = e.Title,
         Text = e.Text,
         CreatedAt = e.CreatedAt,
         UpdatedAt = e.UpdatedAt,

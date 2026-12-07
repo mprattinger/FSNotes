@@ -73,11 +73,6 @@
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(entry.Title))
-        {
-            entry.Title = $"Journal {DateTime.Now:yyyy-MM-dd HH:mm}";
-        }
-
         await RunBusyAsync(async () =>
         {
             var isUpdate = entry.Id != Guid.Empty;
@@ -111,7 +106,7 @@
 
     private async Task DeleteAsync(JournalEntry entry)
     {
-        var ok = await confirm.Open("Delete entry?", $"Delete the journal entry \"{entry.Title}\"? This cannot be undone.");
+        var ok = await confirm.Open("Delete entry?", $"Delete the journal entry from {entry.DisplayName}? This cannot be undone.");
         if (!ok)
         {
             return;
@@ -146,7 +141,9 @@
             return;
         }
 
-        var noteName = NoteNames.ToFileName(entry.Title, $"Journal {entry.CreatedAt.ToLocalTime():yyyy-MM-dd HH-mm}");
+        //Journal entries have no title: the note is named after the entry's date and time
+        //(':' is not allowed in file names, so the file name uses '-' for the time)
+        var noteName = NoteNames.ToFileName($"{entry.CreatedAt.ToLocalTime():yyyy-MM-dd HH-mm}", "Journal");
 
         if (StorageService.NoteExistsInFolder(noteName, folder))
         {
@@ -161,7 +158,7 @@
 
         await RunBusyAsync(async () =>
         {
-            var content = $"# {entry.Title}{Environment.NewLine}{Environment.NewLine}{entry.Text}";
+            var content = $"# {entry.DisplayName}{Environment.NewLine}{Environment.NewLine}{entry.Text}";
             StorageService.CreateNote(noteName, folder, content);
 
             //Only remove the journal entry once the note is written

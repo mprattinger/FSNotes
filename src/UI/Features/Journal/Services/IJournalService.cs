@@ -12,7 +12,7 @@ public interface IJournalService
     Task<JournalEntry?> GetAsync(Guid id, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Creates the entry if <see cref="JournalEntry.Id"/> is empty, otherwise updates title and text of the existing entry.
+    /// Creates the entry if <see cref="JournalEntry.Id"/> is empty, otherwise updates the text of the existing entry.
     /// </summary>
     /// <returns>The stored entry</returns>
     Task<JournalEntry> SaveAsync(JournalEntry entry, CancellationToken cancellationToken = default);

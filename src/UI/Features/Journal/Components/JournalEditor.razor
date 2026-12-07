@@ -1,9 +1,10 @@
 @using FSNotes.UI.Features.Journal.Models
 
-<FsPanel Class="journal-editor" Title="Journal" Badge="@(IsEditing ? "EDITING" : "NEW")">
+<FsPanel Class="journal-editor"
+         Title="@(IsEditing ? $"Journal · {editingName}" : "Journal")"
+         Badge="@(IsEditing ? "EDITING" : "NEW")">
     <ChildContent>
         <div class="journal-editor-fields">
-            <FsText Label="Title" @bind-Value="title" UpdateOnInput="true" />
             <FsTextArea Label="Entry" @bind-Value="text" UpdateOnInput="true" rows="8" />
         </div>
     </ChildContent>
@@ -22,11 +23,10 @@
 
 @code {
     private Guid editingId = Guid.Empty;
-    private string title = "";
+    private string editingName = "";
     private string text = "";
 
-    //Values as they were loaded, to detect unsaved changes
-    private string originalTitle = "";
+    //Text as it was loaded, to detect unsaved changes
     private string originalText = "";
 
     /// <summary>
@@ -40,7 +40,7 @@
 
     public bool IsEditing => editingId != Guid.Empty;
     public Guid EditingId => editingId;
-    public bool IsDirty => title != originalTitle || text != originalText;
+    public bool IsDirty => text != originalText;
 
     /// <summary>
     /// Moves an existing entry into the editor.
@@ -48,7 +48,7 @@
     public void Load(JournalEntry entry)
     {
         editingId = entry.Id;
-        title = originalTitle = entry.Title;
+        editingName = entry.DisplayName;
         text = originalText = entry.Text;
         StateHasChanged();
     }
@@ -56,7 +56,7 @@
     public void Reset()
     {
         editingId = Guid.Empty;
-        title = originalTitle = "";
+        editingName = "";
         text = originalText = "";
         StateHasChanged();
     }
@@ -64,7 +64,6 @@
     private Task Save() => OnSave.InvokeAsync(new JournalEntry
     {
         Id = editingId,
-        Title = title.Trim(),
         Text = text,
     });
 }

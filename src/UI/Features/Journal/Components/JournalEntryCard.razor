@@ -1,8 +1,7 @@
 @using FSNotes.UI.Features.Journal.Models
 
 <FsPanel Class="@($"journal-card {(Active ? "journal-card-active" : "")}")"
-         Title="@Entry.Title"
-         Badge="@Entry.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")">
+         Title="@Entry.DisplayName">
     <HeaderActions>
         <div class="journal-card-actions">
             <FsButton Compact Appearance="FsAppearance.Action" OnClick="() => OnEdit.InvokeAsync(Entry)" Disabled="Busy">Edit</FsButton>
@@ -20,7 +19,7 @@
         }
         @if (Entry.UpdatedAt > Entry.CreatedAt.AddSeconds(1))
         {
-            <div class="journal-card-meta">Edited @Entry.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</div>
+            <div class="journal-card-meta">Edited @Entry.UpdatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</div>
         }
     </ChildContent>
 </FsPanel>
