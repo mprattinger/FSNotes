@@ -1,0 +1,35 @@
+.journal-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+}
+
+.journal-card-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    line-height: 1.6;
+}
+
+.journal-card-text.clamped {
+    display: -webkit-box;
+    -webkit-line-clamp: 6;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.journal-card-toggle {
+    margin-top: .5rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--fs-color-primary);
+    font: inherit;
+    font-size: .85rem;
+    cursor: pointer;
+}
+
+.journal-card-meta {
+    margin-top: .5rem;
+    font-size: .75rem;
+    opacity: .7;
+}

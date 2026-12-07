@@ -1,0 +1,53 @@
+@using FSNotes.UI.Features.Journal.Models
+
+<FsPanel Class="@($"journal-card {(Active ? "journal-card-active" : "")}")"
+         Title="@Entry.DisplayName">
+    <HeaderActions>
+        <div class="journal-card-actions">
+            <FsButton Compact Appearance="FsAppearance.Action" OnClick="() => OnEdit.InvokeAsync(Entry)" Disabled="Busy">Edit</FsButton>
+            <FsButton Compact Appearance="FsAppearance.Action" OnClick="() => OnPromote.InvokeAsync(Entry)" Disabled="Busy">To note</FsButton>
+            <FsButton Compact Appearance="FsAppearance.Danger" OnClick="() => OnDelete.InvokeAsync(Entry)" Disabled="Busy">Delete</FsButton>
+        </div>
+    </HeaderActions>
+    <ChildContent>
+        <div class="journal-card-text @(expanded ? "" : "clamped")">@Entry.Text</div>
+        @if (IsLong)
+        {
+            <button type="button" class="journal-card-toggle" @onclick="() => expanded = !expanded">
+                @(expanded ? "Show less" : "Show more")
+            </button>
+        }
+        @if (Entry.UpdatedAt > Entry.CreatedAt.AddSeconds(1))
+        {
+            <div class="journal-card-meta">Edited @Entry.UpdatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</div>
+        }
+    </ChildContent>
+</FsPanel>
+
+@code {
+    private bool expanded;
+
+    [Parameter, EditorRequired]
+    public JournalEntry Entry { get; set; } = default!;
+
+    /// <summary>
+    /// Highlights the card (e.g. while the entry is loaded in the editor).
+    /// </summary>
+    [Parameter]
+    public bool Active { get; set; }
+
+    [Parameter]
+    public bool Busy { get; set; }
+
+    [Parameter]
+    public EventCallback<JournalEntry> OnEdit { get; set; }
+
+    [Parameter]
+    public EventCallback<JournalEntry> OnPromote { get; set; }
+
+    [Parameter]
+    public EventCallback<JournalEntry> OnDelete { get; set; }
+
+    //Rough check, the clamp itself is done in CSS
+    private bool IsLong => Entry.Text.Length > 400 || Entry.Text.Count(c => c == '\n') >= 6;
+}

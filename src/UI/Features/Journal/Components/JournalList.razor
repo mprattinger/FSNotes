@@ -1,0 +1,52 @@
+@using FSNotes.UI.Features.Journal.Models
+
+<section class="journal-list" aria-label="Journal entries">
+    <div class="journal-list-label">ENTRIES @(Entries.Count > 0 ? $"· {Entries.Count}" : "")</div>
+
+    @if (Loading)
+    {
+        <div class="journal-list-empty">Loading...</div>
+    }
+    else if (Entries.Count == 0)
+    {
+        <div class="journal-list-empty">No journal entries yet.</div>
+    }
+    else
+    {
+        <div class="journal-list-items">
+            @foreach (var entry in Entries)
+            {
+                <JournalEntryCard @key="entry.Id"
+                                  Entry="entry"
+                                  Active="entry.Id == ActiveId"
+                                  Busy="Busy"
+                                  OnEdit="OnEdit"
+                                  OnPromote="OnPromote"
+                                  OnDelete="OnDelete" />
+            }
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter]
+    public IReadOnlyList<JournalEntry> Entries { get; set; } = [];
+
+    [Parameter]
+    public bool Loading { get; set; }
+
+    [Parameter]
+    public bool Busy { get; set; }
+
+    [Parameter]
+    public Guid ActiveId { get; set; }
+
+    [Parameter]
+    public EventCallback<JournalEntry> OnEdit { get; set; }
+
+    [Parameter]
+    public EventCallback<JournalEntry> OnPromote { get; set; }
+
+    [Parameter]
+    public EventCallback<JournalEntry> OnDelete { get; set; }
+}

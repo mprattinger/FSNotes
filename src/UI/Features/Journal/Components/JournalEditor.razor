@@ -1,0 +1,69 @@
+@using FSNotes.UI.Features.Journal.Models
+
+<FsPanel Class="journal-editor"
+         Title="@(IsEditing ? $"Journal · {editingName}" : "Journal")"
+         Badge="@(IsEditing ? "EDITING" : "NEW")">
+    <ChildContent>
+        <div class="journal-editor-fields">
+            <FsTextArea Label="Entry" @bind-Value="text" UpdateOnInput="true" rows="8" />
+        </div>
+    </ChildContent>
+    <Footer>
+        <FsButtonRow>
+            @if (IsEditing || IsDirty)
+            {
+                <FsButton Appearance="FsAppearance.Secondary" OnClick="Reset" Disabled="Busy">Cancel</FsButton>
+            }
+            <FsButton Appearance="FsAppearance.Primary" OnClick="Save" Disabled="@(Busy || string.IsNullOrWhiteSpace(text))">
+                @(IsEditing ? "Update" : "Save")
+            </FsButton>
+        </FsButtonRow>
+    </Footer>
+</FsPanel>
+
+@code {
+    private Guid editingId = Guid.Empty;
+    private string editingName = "";
+    private string text = "";
+
+    //Text as it was loaded, to detect unsaved changes
+    private string originalText = "";
+
+    /// <summary>
+    /// Raised when the user clicks Save/Update. Id is empty for a new entry.
+    /// </summary>
+    [Parameter]
+    public EventCallback<JournalEntry> OnSave { get; set; }
+
+    [Parameter]
+    public bool Busy { get; set; }
+
+    public bool IsEditing => editingId != Guid.Empty;
+    public Guid EditingId => editingId;
+    public bool IsDirty => text != originalText;
+
+    /// <summary>
+    /// Moves an existing entry into the editor.
+    /// </summary>
+    public void Load(JournalEntry entry)
+    {
+        editingId = entry.Id;
+        editingName = entry.DisplayName;
+        text = originalText = entry.Text;
+        StateHasChanged();
+    }
+
+    public void Reset()
+    {
+        editingId = Guid.Empty;
+        editingName = "";
+        text = originalText = "";
+        StateHasChanged();
+    }
+
+    private Task Save() => OnSave.InvokeAsync(new JournalEntry
+    {
+        Id = editingId,
+        Text = text,
+    });
+}

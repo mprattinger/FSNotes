@@ -1,0 +1,11 @@
+.journal-editor-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.journal-editor-fields ::deep textarea.fs-input {
+    min-height: 10rem;
+    resize: vertical;
+    line-height: 1.6;
+}

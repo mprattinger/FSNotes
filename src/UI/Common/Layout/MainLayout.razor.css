@@ -52,11 +52,34 @@
     color: var(--fs-color-muted);
 }
 
-.side-label {
-    margin: 2.2rem 0 .5rem .3rem;
-    font-size: .6rem;
-    letter-spacing: .16em;
-    color: var(--fs-color-muted);
+.side-nav {
+    display: flex;
+    flex-direction: column;
+    gap: .25rem;
+    margin-top: 2rem;
+}
+
+.side-nav ::deep .side-link {
+    display: block;
+    padding: .45rem .6rem;
+    border-radius: 8px;
+    color: var(--fs-color-text);
+    text-decoration: none;
+    font-size: .9rem;
+}
+
+.side-nav ::deep .side-link:hover {
+    background: var(--fs-color-background);
+}
+
+.side-nav ::deep .side-link.active {
+    background: var(--fs-color-background);
+    color: var(--fs-color-primary);
+    font-weight: 650;
+}
+
+.side-tree {
+    margin-top: 1.6rem;
 }
 
 .workspace {
@@ -83,7 +106,11 @@
         border-bottom: 1px solid var(--fs-color-border);
     }
 
-    .side-label {
+    .side-nav {
+        margin-top: 1rem;
+    }
+
+    .side-tree {
         margin-top: 1rem;
     }
 

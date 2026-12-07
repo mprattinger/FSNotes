@@ -82,7 +82,7 @@
 
         if(!string.IsNullOrWhiteSpace(folderName))
         {
-            currentFolder = $"{currentFolder}\\{folderName}";
+            currentFolder = Path.Combine(currentFolder, folderName.Trim());
         }
 
         return currentFolder;
@@ -133,9 +133,9 @@
     public void Reset()
     {
         currentFolder = "";
+        folderName = "";
+        newFolderMode = false;
         selected = false;
-
-        
     }
 
     public union FolderResult(string, FsCloseReason);
