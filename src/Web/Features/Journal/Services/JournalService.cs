@@ -1,157 +1,89 @@
-using FSNotes.Core.Common.Domains;
+using FSNotes.Core.Common.Errors;
+using FSNotes.Core.Common.Formatting;
 using FSNotes.Core.Common.Interfaces;
-using System.Text.Json;
+using FSNotes.Core.Features.Journal;
+using FSNotes.Core.Features.Journal.Contracts;
+using FSNotes.Core.Features.Journal.Domain;
+using FSNotes.Core.Features.Notes.Contracts;
+using FSNotes.Web.Features.Notes.Services;
+using FSNotes.Web.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 namespace FSNotes.Web.Features.Journal.Services;
 
-/// <summary>
-/// Stores all journal entries as one JSON array in notes_root/journal/journal.json.
-/// Registered as a singleton: every change is a read-modify-write of the whole file, guarded by a lock.
-/// </summary>
-public class JournalService : IJournalService
+public sealed class JournalService(IDbContextFactory<AppDbContext> dbFactory, IDateTimeProvider clock) : IJournalService
 {
-    const string DocRoot = "notes_root";
-    const string JournalRoot = "journal";
-    const string JournalFile = "journal.json";
-
-    //Until there is a user management, every entry belongs to the local user
-    const string CurrentUser = "local";
-
-    private static readonly JsonSerializerOptions JsonOptions = new()
+    public async Task<IReadOnlyList<JournalEntryDto>> GetAllAsync(CancellationToken cancellationToken = default)
     {
-        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-        WriteIndented = true,
-    };
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
 
-    private readonly string _filePath;
-    private readonly ILogger<JournalService> _logger;
-    private readonly SemaphoreSlim _lock = new(1, 1);
+        var entries = await db.JournalEntries.AsNoTracking()
+            .OrderByDescending(e => e.CreatedAt)
+            .ToListAsync(cancellationToken);
 
-    public JournalService(IWebHostEnvironment env, ILogger<JournalService> logger)
-    {
-        _logger = logger;
-
-        var folder = Path.Combine(env.WebRootPath, DocRoot, JournalRoot);
-        Directory.CreateDirectory(folder);
-        _filePath = Path.Combine(folder, JournalFile);
+        return entries.Select(ToDto).ToList();
     }
 
-    public async Task<IReadOnlyList<JournalEntity>> GetAllAsync(CancellationToken cancellationToken = default)
+    public async Task<JournalEntryDto> CreateAsync(string text, CancellationToken cancellationToken = default)
     {
-        await _lock.WaitAsync(cancellationToken);
-        try
-        {
-            var entries = await ReadAllAsync(cancellationToken);
-            return entries.OrderByDescending(e => e.CreatedAt).ToList();
-        }
-        finally
-        {
-            _lock.Release();
-        }
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+
+        var entry = JournalEntry.Create(text);
+        db.JournalEntries.Add(entry);
+        await db.SaveChangesAsync(cancellationToken);
+
+        return ToDto(entry);
     }
 
-    public async Task<JournalEntity?> GetAsync(Guid id, CancellationToken cancellationToken = default)
+    public async Task<JournalEntryDto> UpdateAsync(Guid id, string text, uint version, CancellationToken cancellationToken = default)
     {
-        await _lock.WaitAsync(cancellationToken);
-        try
-        {
-            var entries = await ReadAllAsync(cancellationToken);
-            return entries.FirstOrDefault(e => e.Id == id);
-        }
-        finally
-        {
-            _lock.Release();
-        }
-    }
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
 
-    public async Task<JournalEntity> SaveAsync(JournalEntity entry, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(entry);
+        var entry = await db.JournalEntries.FirstOrDefaultAsync(e => e.Id == id, cancellationToken)
+            ?? throw new NotFoundException("Journal entry", id);
 
-        await _lock.WaitAsync(cancellationToken);
-        try
-        {
-            var entries = await ReadAllAsync(cancellationToken);
-            var now = DateTimeOffset.Now;
+        //Optimistic concurrency: only update if nobody changed the entry since it was loaded
+        db.Entry(entry).Property(e => e.Version).OriginalValue = version;
 
-            var existing = entry.Id == Guid.Empty ? null : entries.FirstOrDefault(e => e.Id == entry.Id);
-            JournalEntity stored;
+        entry.UpdateText(text);
+        await db.SaveChangesAsync(cancellationToken);
 
-            if (existing is null)
-            {
-                stored = new JournalEntity(entry.Text);
-                entries.Add(stored);
-            }
-            else
-            {
-                existing.Text = entry.Text;
-                stored = existing;
-            }
-
-            await WriteAllAsync(entries, cancellationToken);
-            return Copy(stored);
-        }
-        finally
-        {
-            _lock.Release();
-        }
+        return ToDto(entry);
     }
 
     public async Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        await _lock.WaitAsync(cancellationToken);
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+        await db.JournalEntries.Where(e => e.Id == id).ExecuteDeleteAsync(cancellationToken);
+    }
+
+    public async Task<PromoteResult> PromoteToNoteAsync(Guid id, Guid? folderId, NoteConflict conflict, CancellationToken cancellationToken = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+
+        var entry = await db.JournalEntries.FirstOrDefaultAsync(e => e.Id == id, cancellationToken)
+            ?? throw new NotFoundException("Journal entry", id);
+
+        //Journal entries have no title: the note is named after the entry's date and time.
+        //No file names anymore, so ':' is fine in the title.
+        var title = clock.FormatLocal(entry.CreatedAt ?? clock.UtcDateTimeNow);
+        var content = $"# {title}{Environment.NewLine}{Environment.NewLine}{entry.Text}";
+
+        var note = await NoteWriter.CreateOrOverwriteAsync(db, title, folderId, content, conflict, cancellationToken);
+        db.JournalEntries.Remove(entry);
+
+        //Note and journal change in one SaveChanges = one transaction
         try
         {
-            var entries = await ReadAllAsync(cancellationToken);
-            if (entries.RemoveAll(e => e.Id == id) > 0)
-            {
-                await WriteAllAsync(entries, cancellationToken);
-            }
+            await db.SaveChangesAsync(cancellationToken);
         }
-        finally
+        catch (DbUpdateException ex) when (ex.IsUniqueViolation())
         {
-            _lock.Release();
+            throw new NameConflictException(note.Title);
         }
+
+        return new PromoteResult(note.Id, note.Title);
     }
 
-    private async Task<List<JournalEntity>> ReadAllAsync(CancellationToken cancellationToken)
-    {
-        if (!File.Exists(_filePath))
-        {
-            return [];
-        }
-
-        try
-        {
-            await using var stream = File.OpenRead(_filePath);
-            if (stream.Length == 0)
-            {
-                return [];
-            }
-
-            return await JsonSerializer.DeserializeAsync<List<JournalEntity>>(stream, JsonOptions, cancellationToken) ?? [];
-        }
-        catch (JsonException ex)
-        {
-            //Never overwrite a file we cannot read: keep a copy and stop, so no entries get lost silently.
-            var backup = Path.Combine(Path.GetDirectoryName(_filePath)!, $"journal.corrupt-{DateTime.Now:yyyyMMdd_HHmmss}.json");
-            File.Copy(_filePath, backup, overwrite: false);
-            _logger.LogError(ex, "Journal file {File} could not be read. A copy was saved to {Backup}.", _filePath, backup);
-            throw new InvalidOperationException($"The journal file could not be read. A copy was saved to '{backup}'.", ex);
-        }
-    }
-
-    private async Task WriteAllAsync(List<JournalEntity> entries, CancellationToken cancellationToken)
-    {
-        //Write to a temp file first, then replace, so a crash never leaves a half-written journal.
-        var tempPath = _filePath + ".tmp";
-        await using (var stream = File.Create(tempPath))
-        {
-            await JsonSerializer.SerializeAsync(stream, entries, JsonOptions, cancellationToken);
-        }
-
-        File.Move(tempPath, _filePath, overwrite: true);
-    }
-
-    private static JournalEntity Copy(JournalEntity e) => new(e.Text);
+    private static JournalEntryDto ToDto(JournalEntry e) => new(e.Id, e.Text, e.CreatedAt ?? default, e.UpdatedAt, e.Version);
 }

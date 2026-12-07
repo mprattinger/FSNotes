@@ -1,6 +1,6 @@
-﻿<FsModal @ref="_modal" Title="Neuer Ordner">
+<FsModal @ref="_modal" Title="@title">
     <div class="container">
-        <FsText Label="Ordner Name" @bind-Value="folderName" />
+        <FsText Label="Ordner Name" @bind-Value="folderName" UpdateOnInput="true" />
 
         <FsButtonRow>
             <FsButton Appearance="FsAppearance.Secondary" OnClick="async () => await _modal.CloseAsync(FsCloseReason.CloseButton)">Cancel</FsButton>
@@ -12,10 +12,18 @@
 @code {
     private FsModal _modal = default!;
     private string folderName = "";
+    private string title = "Neuer Ordner";
 
-    public async Task<string> AskForFolderName()
+    /// <summary>
+    /// Asks for a folder name. Returns "" on cancel.
+    /// </summary>
+    public async Task<string> AskForFolderName(string title = "Neuer Ordner", string initialName = "")
     {
-        folderName = "";
+        this.title = title;
+        folderName = initialName;
+
+        //Called from outside a render cycle: re-render so the modal gets the new title
+        StateHasChanged();
 
         var result = await _modal.OpenAndWaitForCloseAsync();
         if (result != FsCloseReason.Programmatic)
@@ -23,6 +31,6 @@
             return "";
         }
 
-        return folderName;
+        return folderName.Trim();
     }
 }

@@ -16,3 +16,87 @@
     flex-direction: column;
     gap:.5rem;
 }
+
+.tree-search {
+    margin: 0 0 .75rem .3rem;
+}
+
+.search-results {
+    list-style: none;
+    margin: 0;
+    padding: 0 0 0 .3rem;
+    display: flex;
+    flex-direction: column;
+    gap: .25rem;
+}
+
+.search-results a {
+    display: flex;
+    flex-direction: column;
+    padding: .4rem .5rem;
+    border-radius: 8px;
+    color: var(--fs-color-text);
+    text-decoration: none;
+}
+
+.search-results a:hover {
+    background: var(--fs-color-background);
+}
+
+.search-title {
+    font-size: .9rem;
+}
+
+.search-path {
+    font-size: .72rem;
+    color: var(--fs-color-muted);
+}
+
+.search-empty {
+    padding: .4rem .5rem;
+    font-size: .85rem;
+    color: var(--fs-color-muted);
+}
+
+.tree-hidden {
+    display: none;
+}
+
+/* Dragging a nested item over the header moves it to the top level */
+.tree-header {
+    position: relative;
+    border-radius: 8px;
+}
+
+.tree-header.drop-active {
+    outline: 2px dashed var(--fs-color-primary);
+    outline-offset: 2px;
+    background: var(--fs-color-primary-soft);
+}
+
+.tree-header.drop-active::after {
+    content: "Drop: move to top level";
+    position: absolute;
+    left: .3rem;
+    top: 100%;
+    margin-top: .3rem;
+    font-size: .72rem;
+    color: var(--fs-color-primary);
+    pointer-events: none;
+}
+
+/* FsTree's built-in "Move an item" panel (keyboard alternative to drag and drop) lists raw ids
+   and cannot be switched off; hidden until the library offers an option. See ImplementationLog. */
+.tree-host ::deep .fs-tree-move {
+    display: none;
+}
+
+/* Keep the tree's move status ("Moved X to Y") for screen readers only */
+.tree-host ::deep .fs-tree-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}

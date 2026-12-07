@@ -1,168 +1,219 @@
-﻿@page "/notes/{file}"
-@using System.Text.RegularExpressions
-@using FSNotes.Core.Features.Storage.Interfaces
+@page "/notes/new"
+@page "/notes/{Id:guid}"
 @using FSNotes.UI.Common.Contexts
-@inject IStorageService StorageService
+@using FSNotes.UI.Common.Markdown
+@inject INoteService NoteService
+@inject IImageService ImageService
 @inject NavigationManager NavigationManager
+@inject FsToastService Toasts
+@inject IDateTimeProvider Clock
 
-<PageTitle>@title - FSNotes</PageTitle>
+<PageTitle>@(string.IsNullOrWhiteSpace(title) ? "New note" : title) - FSNotes</PageTitle>
 
 <div class="note-page">
-    <div class="note-eyebrow">@(draft ? "DRAFT" : "NOTE")</div>
-    <div class="note-header">
-        <div class="note-title">
-            <FsText Label="Title" @bind-Value="title" ReadOnly="viewMode" />
+    <div class="note-eyebrow">@(IsNew ? "DRAFT" : "NOTE")@(note is null ? "" : $" · edited {Clock.FormatLocal(note.UpdatedAtUtc)}")</div>
+    @if (notFound)
+    {
+        <FsPanel Class="note-editor">
+            <div class="note-view">This note does not exist (anymore).</div>
+        </FsPanel>
+    }
+    else
+    {
+        <div class="note-header">
+            <div class="note-title">
+                <FsText Label="Title" @bind-Value="title" ReadOnly="viewMode" />
+            </div>
+            <div class="note-actions">
+                @if (viewMode)
+                {
+                    <FsButton Appearance="FsAppearance.Primary" OnClick="() => viewMode = false">Edit</FsButton>
+                }
+                else
+                {
+                    <FsButton Appearance="FsAppearance.Secondary" OnClick="CancelAsync" Disabled="busy">Cancel</FsButton>
+                    <FsButton Appearance="FsAppearance.Primary" OnClick="SaveAsync" Disabled="@(busy || string.IsNullOrWhiteSpace(title))">Save</FsButton>
+                }
+            </div>
         </div>
-        <div class="note-actions">
+
+        <FsPanel Class="note-editor">
             @if (viewMode)
             {
-                <FsButton Appearance="FsAppearance.Primary" OnClick="() => viewMode = false">Edit</FsButton>
+                <div class="note-view">@RenderedContent</div>
             }
-            else if (title != "NewNote" || !string.IsNullOrWhiteSpace(markdownContent))
+            else
             {
-                <FsButton Appearance="FsAppearance.Secondary" OnClick="Cancel">Cancel</FsButton>
-                <FsButton Appearance="FsAppearance.Primary" OnClick="SaveNote">Save</FsButton>
+                <FsMarkdownEditor Label="Content" @bind-Value="content" Rows="30" ProcessPasteAsync="ProcessImageAsync" />
             }
-        </div>
-    </div>
-
-    <FsPanel Class="note-editor">
-        @if (viewMode)
-        {
-            <div class="note-view">@markdownContent</div>
-        }
-        else
-        {
-            <FsMarkdownEditor Label="Content" @bind-Value="markdownContent" Rows="30" ProcessPasteAsync="processImageAsync" />
-        }
-    </FsPanel>
+        </FsPanel>
+    }
 </div>
 
-@code {
-    private string title = "";
-    private string markdownContent = "";
-    private bool viewMode = false;
-    private bool draft = true;
+<FsYesNoModal @ref="confirm" />
 
-    //Full path of the folder the note lives in (set by the tree via the route)
-    private string folder = "";
+@code {
+    private NoteDto? note;
+    private string title = "";
+    private string content = "";
+    private bool viewMode;
+    private bool busy;
+    private bool notFound;
+    private FsYesNoModal confirm = default!;
+
+    //Rendered HTML of the content, cached until the content changes
+    private string? renderedFor;
+    private MarkupString renderedHtml;
+
+    private MarkupString RenderedContent
+    {
+        get
+        {
+            if (!ReferenceEquals(renderedFor, content))
+            {
+                renderedHtml = new MarkupString(MarkdownRenderer.ToHtml(content));
+                renderedFor = content;
+            }
+            return renderedHtml;
+        }
+    }
 
     [CascadingParameter]
     public ApplicationContext? Context { get; set; }
 
     /// <summary>
-    /// Set by the tree: either the full path of an existing note (*.md) or the full path of the folder for a new note.
+    /// The note to show. Not set on /notes/new.
     /// </summary>
     [Parameter]
-    public string File { get; set; } = "";
+    public Guid? Id { get; set; }
 
-    protected override void OnParametersSet() => Load();
+    /// <summary>
+    /// Folder for a new note (/notes/new?folder=...). Missing = root.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "folder")]
+    public Guid? Folder { get; set; }
 
-    private void Load()
+    private bool IsNew => Id is null;
+
+    public override Task SetParametersAsync(ParameterView parameters)
     {
-        var file = Uri.UnescapeDataString(File);
-
-        if (file.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
-        {
-            //Existing note, load the content in view mode
-            title = Path.GetFileNameWithoutExtension(file);
-            folder = Path.GetDirectoryName(file) ?? "";
-            viewMode = true;
-            draft = false;
-
-            markdownContent = StorageService.GetNote(Path.GetFileName(file), folder);
-        }
-        else
-        {
-            //New note, the file is the folder
-            title = "NewNote";
-            markdownContent = "";
-            folder = file;
-            viewMode = false;
-            draft = true;
-        }
+        //The router reuses this instance between /notes/{id} and /notes/new. Parameters that are not
+        //supplied keep their old value, so clear them first (otherwise "new" would still show the old note).
+        Id = null;
+        Folder = null;
+        return base.SetParametersAsync(parameters);
     }
 
-    private void Cancel()
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+
+    //Incremented per load; a load that finishes after a newer one started is dropped.
+    //(Navigating /notes/{id} -> /notes/new can set parameters twice: the query-string provider re-sends
+    //the old parameters while the router sends the new ones, so an old load could finish last.)
+    private int loadVersion;
+
+    private async Task LoadAsync()
     {
-        if (draft)
+        var version = ++loadVersion;
+        notFound = false;
+        if (Id is not { } id)
+        {
+            note = null;
+            title = "";
+            content = "";
+            viewMode = false;
+            return;
+        }
+
+        NoteDto? loaded = null;
+        try
+        {
+            loaded = await NoteService.GetAsync(id);
+        }
+        catch (Exception ex)
+        {
+            if (version == loadVersion)
+                Toasts.Show(UiErrors.Message(ex), FsToastStyle.Danger, title: "Could not load the note");
+        }
+
+        if (version != loadVersion)
+            return;
+
+        note = loaded;
+        notFound = note is null;
+        title = note?.Title ?? "";
+        content = note?.Content ?? "";
+        viewMode = true;
+    }
+
+    private async Task CancelAsync()
+    {
+        if (IsNew)
         {
             NavigationManager.NavigateTo("/");
             return;
         }
 
-        Load();
+        await LoadAsync();
     }
 
-    async Task SaveNote()
+    private async Task SaveAsync()
     {
-        var noteName = NoteNames.ToFileName(title, $"Note {DateTime.Now:yyyy-MM-dd HH-mm}");
-        var notePath = StorageService.CreateNote(noteName, folder, markdownContent);
-        noteName = Path.GetFileNameWithoutExtension(notePath);
-
-        //If this was a draft before, rename the temporary (Guid.png) images to match the note name.
-        var tempImages = GetImagesFromMarkdown(markdownContent).Where(IsTempImage).ToList();
-        if (tempImages.Count > 0)
+        busy = true;
+        try
         {
-            foreach (var imageUrl in tempImages)
+            NoteDto saved;
+            if (note is null)
             {
-                var oldFileName = Path.GetFileName(imageUrl);
-                var movedPath = await StorageService.MoveImageAsync(oldFileName, CreateImageName(noteName));
-
-                //Keep the url format as it is in the markdown, only swap the file name
-                var newUrl = imageUrl[..^oldFileName.Length] + Path.GetFileName(movedPath);
-                markdownContent = markdownContent.Replace(imageUrl, newUrl);
+                try
+                {
+                    saved = await NoteService.CreateAsync(title, Folder, content);
+                }
+                catch (NameConflictException ex)
+                {
+                    var overwrite = await confirm.Open("Note already exists",
+                        $"A note \"{ex.Name}\" already exists in this folder. Overwrite it? Choose No to keep both.");
+                    saved = await NoteService.CreateAsync(title, Folder, content,
+                        overwrite ? NoteConflict.Overwrite : NoteConflict.KeepBoth);
+                }
+            }
+            else
+            {
+                saved = await NoteService.UpdateAsync(note.Id, title, content, note.Version);
             }
 
-            //Persist the updated image paths
-            StorageService.CreateNote(noteName, Path.GetDirectoryName(notePath) ?? "", markdownContent);
+            Context?.NotifyStorageUpdated();
+
+            if (note is null)
+            {
+                NavigationManager.NavigateTo($"/notes/{saved.Id}");
+                return;
+            }
+
+            note = saved;
+            title = saved.Title;
+            content = saved.Content;
+            viewMode = true;
+            Toasts.Show("Note saved.", FsToastStyle.Success);
         }
-
-        Context?.NotifyStorageUpdated();
-
-        NavigationManager.NavigateTo($"/notes/{Uri.EscapeDataString(notePath)}");
+        catch (ConcurrencyException ex)
+        {
+            //Keep the user's text so nothing is lost; they can copy it before reloading
+            Toasts.Show(UiErrors.Message(ex) + " Your text is still in the editor; copy it, then cancel to load the latest version.",
+                FsToastStyle.Danger, title: "Could not save the note");
+        }
+        catch (Exception ex)
+        {
+            Toasts.Show(UiErrors.Message(ex), FsToastStyle.Danger, title: "Could not save the note");
+        }
+        finally
+        {
+            busy = false;
+        }
     }
 
-    // Matches ![alt](url) and ![alt](url "title") / ![alt](<url with spaces>)
-    private static readonly Regex MarkdownImageRegex = new(
-        @"!\[[^\]]*\]\(\s*(?:<(?<url>[^>]+)>|(?<url>[^)\s]+))(?:\s+(?:""[^""]*""|'[^']*'))?\s*\)",
-        RegexOptions.Compiled);
-
-    /// <summary>
-    /// Returns the distinct image URLs/paths referenced in the given markdown, in order of appearance.
-    /// </summary>
-    private static List<string> GetImagesFromMarkdown(string markdown)
+    private async Task<string> ProcessImageAsync(FsMarkdownPaste image)
     {
-        if (string.IsNullOrWhiteSpace(markdown))
-            return [];
-
-        return MarkdownImageRegex.Matches(markdown)
-            .Select(m => m.Groups["url"].Value.Trim())
-            .Where(url => !string.IsNullOrEmpty(url))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-    }
-
-    /// <summary>
-    /// Temporary images are stored as {Guid}.png while the note is still a draft.
-    /// </summary>
-    private static bool IsTempImage(string imageUrl)
-    {
-        var fileName = Path.GetFileName(imageUrl);
-        return string.Equals(Path.GetExtension(fileName), ".png", StringComparison.OrdinalIgnoreCase)
-            && Guid.TryParse(Path.GetFileNameWithoutExtension(fileName), out _);
-    }
-
-    private static string CreateImageName(string noteName) => $"{noteName}_{DateTime.Now:yyyyMMdd_HHmmss}.png";
-
-    private async Task<string> processImageAsync(FsMarkdownPaste image)
-    {
-        //Drafts use a GUID, the images get renamed on save. Existing notes use note name + timestamp.
-        var imageName = draft
-            ? Guid.NewGuid() + ".png"
-            : CreateImageName(title);
-
-        using var memoryStream = new MemoryStream(image.Data);
-        return await StorageService.StoreImageAsync(imageName, memoryStream);
+        var uploaded = await ImageService.UploadAsync(image.Data, image.ContentType);
+        return uploaded.Url;
     }
 }
