@@ -1,0 +1,109 @@
+name: Build, Test and Publish
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  DOTNET_VERSION: "11.0.x"
+  # The solution also contains the MAUI app (needs mobile workloads), so CI builds
+  # the test project, which pulls in Core, UI and Web.
+  TEST_PROJECT: tests/FSNotes.Tests/FSNotes.Tests.csproj
+  WEB_PROJECT: src/Web/FSNotes.Web.csproj
+
+jobs:
+  build-test:
+    name: Build and Test
+    runs-on: ubuntu-latest
+    outputs:
+      semVer: ${{ steps.gitversion.outputs.semVer }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install GitVersion
+        uses: gittools/actions/gitversion/setup@v3
+        with:
+          versionSpec: "6.x"
+
+      - name: Determine Version
+        id: gitversion
+        uses: gittools/actions/gitversion/execute@v3
+        with:
+          useConfigFile: true
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore dependencies
+        run: dotnet restore ${{ env.TEST_PROJECT }}
+
+      - name: Build
+        run: dotnet build ${{ env.TEST_PROJECT }} -c Release --no-restore -p:Version=${{ steps.gitversion.outputs.semVer }}
+
+      - name: Test
+        run: dotnet test ${{ env.TEST_PROJECT }} -c Release --no-build -v minimal
+
+      - name: Install EF Core tools
+        run: dotnet tool install --global dotnet-ef --version 11.*
+
+      - name: Generate idempotent migrations SQL script
+        run: |
+          dotnet ef migrations script \
+            --project ${{ env.WEB_PROJECT }} \
+            --configuration Release \
+            --no-build \
+            --idempotent \
+            --output migrations.sql
+
+      - name: Upload migrations SQL script
+        uses: actions/upload-artifact@v4
+        with:
+          name: migrations-sql-${{ steps.gitversion.outputs.semVer }}
+          path: migrations.sql
+
+  docker:
+    name: Build and Push Docker Image
+    needs: build-test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set image name
+        id: image
+        run: echo "name=${REGISTRY}/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./src
+          file: src/Web/Dockerfile
+          push: true
+          build-args: |
+            VERSION=${{ needs.build-test.outputs.semVer }}
+          tags: |
+            ${{ steps.image.outputs.name }}:latest
+            ${{ steps.image.outputs.name }}:${{ needs.build-test.outputs.semVer }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
