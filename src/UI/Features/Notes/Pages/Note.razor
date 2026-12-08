@@ -2,13 +2,14 @@
 @page "/notes/{Id:guid}"
 @using FSNotes.UI.Common.Contexts
 @using FSNotes.UI.Common.Markdown
+@using FSNotes.Core.Features.Notes.Domain
 @inject INoteService NoteService
 @inject IImageService ImageService
 @inject NavigationManager NavigationManager
 @inject FsToastService Toasts
 @inject IDateTimeProvider Clock
 
-<PageTitle>@(string.IsNullOrWhiteSpace(title) ? "New note" : title) - FSNotes</PageTitle>
+<PageTitle>@(string.IsNullOrWhiteSpace(Title) ? "New note" : Title) - FSNotes</PageTitle>
 
 <div class="note-page">
     <div class="note-eyebrow">@(IsNew ? "DRAFT" : "NOTE")@(note is null ? "" : $" · edited {Clock.FormatLocal(note.UpdatedAtUtc)}")</div>
@@ -21,9 +22,10 @@
     else
     {
         <div class="note-header">
-            <div class="note-title">
-                <FsText Label="Title" @bind-Value="title" ReadOnly="viewMode" />
-            </div>
+            @if (!viewMode && string.IsNullOrWhiteSpace(Title))
+            {
+                <div class="note-hint">The first line is the title. Start the note with a heading, e.g. "# My note".</div>
+            }
             <div class="note-actions">
                 @if (viewMode)
                 {
@@ -32,7 +34,7 @@
                 else
                 {
                     <FsButton Appearance="FsAppearance.Secondary" OnClick="CancelAsync" Disabled="busy">Cancel</FsButton>
-                    <FsButton Appearance="FsAppearance.Primary" OnClick="SaveAsync" Disabled="@(busy || string.IsNullOrWhiteSpace(title))">Save</FsButton>
+                    <FsButton Appearance="FsAppearance.Primary" OnClick="SaveAsync" Disabled="@(busy || string.IsNullOrWhiteSpace(Title))">Save</FsButton>
                 }
             </div>
         </div>
@@ -54,8 +56,10 @@
 
 @code {
     private NoteDto? note;
-    private string title = "";
     private string content = "";
+
+    //The title is the first line of the content (shown in the tree and the browser tab)
+    private string Title => NoteTitle.FromContent(content);
     private bool viewMode;
     private bool busy;
     private bool notFound;
@@ -118,8 +122,7 @@
         if (Id is not { } id)
         {
             note = null;
-            title = "";
-            content = "";
+            content = NoteTitle.DraftContent;
             viewMode = false;
             return;
         }
@@ -140,7 +143,6 @@
 
         note = loaded;
         notFound = note is null;
-        title = note?.Title ?? "";
         content = note?.Content ?? "";
         viewMode = true;
     }
@@ -166,19 +168,19 @@
             {
                 try
                 {
-                    saved = await NoteService.CreateAsync(title, Folder, content);
+                    saved = await NoteService.CreateAsync(Folder, content);
                 }
                 catch (NameConflictException ex)
                 {
                     var overwrite = await confirm.Open("Note already exists",
                         $"A note \"{ex.Name}\" already exists in this folder. Overwrite it? Choose No to keep both.");
-                    saved = await NoteService.CreateAsync(title, Folder, content,
+                    saved = await NoteService.CreateAsync(Folder, content,
                         overwrite ? NoteConflict.Overwrite : NoteConflict.KeepBoth);
                 }
             }
             else
             {
-                saved = await NoteService.UpdateAsync(note.Id, title, content, note.Version);
+                saved = await NoteService.UpdateAsync(note.Id, content, note.Version);
             }
 
             Context?.NotifyStorageUpdated();
@@ -190,7 +192,6 @@
             }
 
             note = saved;
-            title = saved.Title;
             content = saved.Content;
             viewMode = true;
             Toasts.Show("Note saved.", FsToastStyle.Success);

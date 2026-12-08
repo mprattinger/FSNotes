@@ -69,7 +69,7 @@ public sealed class JournalService(IDbContextFactory<AppDbContext> dbFactory, ID
         var title = clock.FormatLocal(entry.CreatedAt ?? clock.UtcDateTimeNow);
         var content = $"# {title}{Environment.NewLine}{Environment.NewLine}{entry.Text}";
 
-        var note = await NoteWriter.CreateOrOverwriteAsync(db, title, folderId, content, conflict, cancellationToken);
+        var note = await NoteWriter.CreateOrOverwriteAsync(db, folderId, content, conflict, cancellationToken);
         db.JournalEntries.Remove(entry);
 
         //Note and journal change in one SaveChanges = one transaction

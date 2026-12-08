@@ -95,17 +95,73 @@ public class FolderTests
 public class NoteTests
 {
     [Fact]
-    public void Null_content_becomes_empty()
+    public void Title_comes_from_the_first_line()
     {
-        var note = Note.Create("Title", null, null);
-        Assert.Equal("", note.Content);
+        var note = Note.Create(null, "# My note\n\nText");
+        Assert.Equal("My note", note.Title);
         Assert.Null(note.FolderId);
+
+        note.UpdateContent("# Renamed\n\nText");
+        Assert.Equal("Renamed", note.Title);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  \n\n")]
+    [InlineData("#\n\nText")]
+    public void Content_without_a_title_is_rejected(string? content)
+    {
+        Assert.Throws<DomainException>(() => Note.Create(null, content));
     }
 
     [Fact]
-    public void Title_is_validated()
+    public void Failed_update_keeps_the_note_unchanged()
     {
-        Assert.Throws<DomainException>(() => Note.Create("", null, "x"));
+        var note = Note.Create(null, "# A");
+        Assert.Throws<DomainException>(() => note.UpdateContent(""));
+        Assert.Equal("A", note.Title);
+        Assert.Equal("# A", note.Content);
+    }
+}
+
+public class NoteTitleTests
+{
+    [Theory]
+    [InlineData("# Title", "Title")]
+    [InlineData("\n\n  # Title  \nmore", "Title")]
+    [InlineData("## Sub", "Sub")]
+    [InlineData("# Closed #", "Closed")]
+    [InlineData("# A/B testing", "A/B testing")]
+    [InlineData("Plain first line\n# Heading", "Plain first line")]
+    [InlineData("\r\n# Windows\r\nText", "Windows")]
+    [InlineData("#hashtag", "#hashtag")]
+    [InlineData("#", "")]
+    [InlineData("", "")]
+    public void First_line_without_heading_markers(string content, string expected)
+    {
+        Assert.Equal(expected, NoteTitle.FromContent(content));
+    }
+
+    [Fact]
+    public void Long_titles_are_cut()
+    {
+        Assert.Equal(NameRules.MaxLength, NoteTitle.FromContent("# " + new string('x', 300)).Length);
+    }
+
+    [Fact]
+    public void Draft_content_has_a_title()
+    {
+        Assert.Equal("Draft", NoteTitle.FromContent(NoteTitle.DraftContent));
+    }
+
+    [Theory]
+    [InlineData("# Title\n\nText", "# Title (2)\n\nText")]
+    [InlineData("\n## Title\r\nText", "\n# Title (2)\r\nText")]
+    [InlineData("", "# Title (2)\n\n")]
+    public void Replace_changes_only_the_title_line(string content, string expected)
+    {
+        Assert.Equal(expected, NoteTitle.Replace(content, "Title (2)"));
     }
 }
 

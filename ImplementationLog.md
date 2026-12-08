@@ -32,6 +32,14 @@ Automated: `tests/FSNotes.Tests` (38 tests, all passing) – domain rules, the i
 - 📝 FsTree's status line ("Moved X to Y.") is kept for screen readers but visually hidden.
 - 📝 `FsMarkdownEditor` inserts a pasted image exactly at the cursor without line breaks, so pasting right before a heading glues the image and the heading together (`![Image](…)## Heading`). Minor, library behaviour.
 
+## Follow-up: title from the first line
+- ✅ **No separate title input.** A note's title is the first non-empty line of its content, without heading markers (`# My note` → "My note"); see `Core/Features/Notes/Domain/NoteTitle.cs`. `Note.UpdateContent` sets the title, `Note.Rename` is gone, and `INoteService.CreateAsync`/`UpdateAsync` no longer take a title. The `title` column stays (tree, search, unique index).
+- New notes start with `# Draft`. Save is disabled while the content has no title line, and a hint is shown.
+- "Keep both" on a title clash rewrites the first line to `# Title (2)`, so the title and the content stay in sync.
+- 📝 Note titles may now contain `/` (they are not file names anymore). Folder names still may not. Titles longer than 200 characters are cut.
+- 📝 Existing notes whose content doesn't start with their title get a new title the next time they are saved.
+- ⚠️ The "Note saved." toast covers the Edit/Cancel/Save buttons at the top right until it disappears.
+
 ## Setup
 - 📝 Branch `feature/postgres-storage` created from `main` (0a7a86a).
 - 📝 Run the app with the AppHost **https** profile (`dotnet run --project src/Aspire/AppHost --launch-profile https`). The http profile fails at startup unless `ASPIRE_ALLOW_UNSECURED_TRANSPORT=true` is set. The web app is then at https://localhost:7252 (http://localhost:5201 redirects there).

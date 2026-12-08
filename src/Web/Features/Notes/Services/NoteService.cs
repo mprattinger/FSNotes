@@ -18,17 +18,17 @@ public sealed partial class NoteService(IDbContextFactory<AppDbContext> dbFactor
         return note?.ToDto();
     }
 
-    public async Task<NoteDto> CreateAsync(string title, Guid? folderId, string content, NoteConflict conflict = NoteConflict.Fail, CancellationToken cancellationToken = default)
+    public async Task<NoteDto> CreateAsync(Guid? folderId, string content, NoteConflict conflict = NoteConflict.Fail, CancellationToken cancellationToken = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
 
-        var note = await NoteWriter.CreateOrOverwriteAsync(db, title, folderId, content, conflict, cancellationToken);
+        var note = await NoteWriter.CreateOrOverwriteAsync(db, folderId, content, conflict, cancellationToken);
         await SaveAsync(db, note.Title, cancellationToken);
 
         return note.ToDto();
     }
 
-    public async Task<NoteDto> UpdateAsync(Guid id, string title, string content, uint version, CancellationToken cancellationToken = default)
+    public async Task<NoteDto> UpdateAsync(Guid id, string content, uint version, CancellationToken cancellationToken = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
 
@@ -38,7 +38,6 @@ public sealed partial class NoteService(IDbContextFactory<AppDbContext> dbFactor
         //Optimistic concurrency: the update only succeeds if nobody changed the note since it was loaded
         db.Entry(note).Property(n => n.Version).OriginalValue = version;
 
-        note.Rename(title);
         note.UpdateContent(content);
 
         if (await NoteWriter.FindByTitleAsync(db, note.Title, note.FolderId, excludeId: note.Id, cancellationToken) is not null)

@@ -17,22 +17,17 @@
 
 .note-header {
     display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
+    align-items: center;
+    justify-content: flex-end;
     flex-wrap: wrap;
     gap: 1rem;
 }
 
-.note-title {
+.note-hint {
     flex: 1 1 24rem;
     min-width: 0;
-    max-width: 40rem;
-}
-
-.note-title ::deep .fs-input {
-    font-size: 1.4rem;
-    font-weight: 650;
-    letter-spacing: -.025em;
+    font-size: .85rem;
+    color: var(--fs-color-danger, var(--fs-color-text));
 }
 
 .note-actions {

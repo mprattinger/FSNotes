@@ -16,12 +16,13 @@ public static partial class NoteWriter
 {
     /// <summary>
     /// Creates a note, or with <see cref="NoteConflict.Overwrite"/> replaces the content of the existing one.
+    /// The title is the first line of the content; with <see cref="NoteConflict.KeepBoth"/> that line is changed to the free title.
     /// Changes are tracked on <paramref name="db"/>, the caller saves.
     /// </summary>
-    public static async Task<Note> CreateOrOverwriteAsync(AppDbContext db, string title, Guid? folderId, string content, NoteConflict conflict, CancellationToken ct)
+    public static async Task<Note> CreateOrOverwriteAsync(AppDbContext db, Guid? folderId, string content, NoteConflict conflict, CancellationToken ct)
     {
-        //Validates the title (throws DomainException for empty/invalid titles)
-        var note = Note.Create(title, folderId, content);
+        //Takes the title from the content (throws DomainException if there is none)
+        var note = Note.Create(folderId, content);
 
         await EnsureFolderExistsAsync(db, folderId, ct);
 
@@ -36,7 +37,8 @@ public static partial class NoteWriter
                     return existing;
 
                 case NoteConflict.KeepBoth:
-                    note = Note.Create(await GetFreeTitleAsync(db, note.Title, folderId, ct), folderId, content);
+                    content = NoteTitle.Replace(content, await GetFreeTitleAsync(db, note.Title, folderId, ct));
+                    note = Note.Create(folderId, content);
                     break;
 
                 default:
