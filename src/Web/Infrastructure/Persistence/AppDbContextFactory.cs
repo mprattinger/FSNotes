@@ -1,5 +1,4 @@
 using FSNotes.Core.Infrastructure.Clock;
-using FSNotes.Core.Infrastructure.Users;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 
@@ -15,6 +14,6 @@ public class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbContext>
         var optionsBuilder = new DbContextOptionsBuilder<AppDbContext>();
         optionsBuilder.UseNpgsql("Host=localhost;Database=fake;Username=fake;Password=fake");
 
-        return new AppDbContext(optionsBuilder.Options, new DateTimeProvider(), new LocalCurrentUser());
+        return new AppDbContext(optionsBuilder.Options, new DateTimeProvider(), new SystemCurrentUser());
     }
 }

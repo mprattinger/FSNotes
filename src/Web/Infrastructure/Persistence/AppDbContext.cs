@@ -6,11 +6,12 @@ using FSNotes.Core.Features.Images.Domain;
 using FSNotes.Core.Features.Journal.Domain;
 using FSNotes.Core.Features.Notes.Domain;
 using FSNotes.Web.Features.Images.Storage;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace FSNotes.Web.Infrastructure.Persistence;
 
-public class AppDbContext(DbContextOptions<AppDbContext> options, IDateTimeProvider dateTimeProvider, ICurrentUser currentUser) : DbContext(options)
+public class AppDbContext(DbContextOptions<AppDbContext> options, IDateTimeProvider dateTimeProvider, ICurrentUser currentUser) : DbContext(options), IDataProtectionKeyContext
 {
     public DbSet<JournalEntry> JournalEntries => Set<JournalEntry>();
     public DbSet<Folder> Folders => Set<Folder>();
@@ -21,6 +22,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IDateTimeProvi
     /// Bytes of the database image store. Not an aggregate, only used by <see cref="DatabaseImageStore"/>.
     /// </summary>
     public DbSet<ImageContent> ImageContents => Set<ImageContent>();
+
+    /// <summary>
+    /// ASP.NET Core data-protection keys (auth cookie, antiforgery). Not user data, so no user filter.
+    /// </summary>
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     /// <summary>
     /// Used by the global query filter: every query only sees the current user's data.
@@ -94,5 +100,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IDateTimeProvi
     }
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
-        => throw new NotSupportedException("Use SaveChangesAsync, it sets user and timestamps.");
+    {
+        //Data protection stores its keys synchronously. Everything that is user data must go through
+        //SaveChangesAsync, which sets user and timestamps.
+        if (ChangeTracker.Entries<Entity>().Any())
+            throw new NotSupportedException("Use SaveChangesAsync, it sets user and timestamps.");
+
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
 }
