@@ -1,0 +1,73 @@
+.denied {
+    display: grid;
+    place-items: center;
+    min-height: 100dvh;
+    padding: 2rem;
+    background: var(--fs-color-background);
+    color: var(--fs-color-text);
+}
+
+.card {
+    max-width: 34rem;
+    padding: 2.5rem;
+    border: 1px solid var(--fs-color-border);
+    border-radius: 16px;
+    background: var(--fs-color-surface);
+}
+
+.mark {
+    display: grid;
+    place-items: center;
+    width: 43px;
+    height: 43px;
+    border-radius: 12px;
+    background: var(--fs-color-primary);
+    color: var(--fs-color-on-primary);
+    font-size: 1.6rem;
+    font-weight: 600;
+}
+
+h1 {
+    margin: 1.25rem 0 .75rem;
+    font-size: 1.4rem;
+    letter-spacing: -.03em;
+}
+
+p {
+    line-height: 1.5;
+}
+
+.key {
+    display: block;
+    padding: .75rem;
+    border-radius: 8px;
+    background: var(--fs-color-background);
+    font-size: .85rem;
+    word-break: break-all;
+    user-select: all;
+}
+
+.actions {
+    display: flex;
+    gap: .75rem;
+    margin-top: 1.5rem;
+}
+
+.button {
+    display: inline-block;
+    padding: .55rem 1rem;
+    border: 1px solid var(--fs-color-border);
+    border-radius: 8px;
+    background: var(--fs-color-surface);
+    color: var(--fs-color-text);
+    font: inherit;
+    font-size: .9rem;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.button.primary {
+    border-color: var(--fs-color-primary);
+    background: var(--fs-color-primary);
+    color: var(--fs-color-on-primary);
+}

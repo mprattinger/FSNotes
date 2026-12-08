@@ -145,10 +145,8 @@ v1 runs only on the development PC through the Aspire AppHost. Hosting (VPS, NGI
 
 ## Backlog – v2: API, authentication, MAUI client
 Not part of v1. Kept here so the v1 contracts stay compatible with it.
-1. **Authentication with Microsoft Entra ID**, for both the web app and the API (Microsoft.Identity.Web).
-   - Web app: OpenID Connect sign-in. API: bearer tokens, used by the MAUI app (MSAL).
-   - `ICurrentUser` then returns the Entra user id (the `oid` claim). Data created as `"local"` during v1 gets re-assigned to that user once.
-   - Required before the app is deployed anywhere reachable from outside.
+1. **Authentication with Microsoft Entra ID** – done in WP1, see [AuthPlan.md](AuthPlan.md).
+   - `ICurrentUser` returns `{tid}:{oid}` (multi-tenant + personal accounts, so `oid` alone isn't unique). `"local"` data was discarded, not re-assigned.
 2. Minimal API endpoint groups in Web: `/api/tree`, `/api/folders`, `/api/notes`, `/api/journal`, `/api/images`.
    - They map 1:1 to the Core interfaces.
    - `ProblemDetails` for errors, `409` for name or concurrency conflicts.

@@ -140,3 +140,9 @@
     right: 0.75rem;
     top: 0.5rem;
 }
+
+.side-user {
+    margin-top: auto;
+    padding-top: 1rem;
+    border-top: 1px solid var(--fs-color-border);
+}

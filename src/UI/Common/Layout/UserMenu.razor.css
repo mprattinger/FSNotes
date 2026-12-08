@@ -1,0 +1,28 @@
+.user {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    font-size: .85rem;
+}
+
+.user-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.user-signout {
+    flex-shrink: 0;
+    padding: .3rem .6rem;
+    border: 1px solid var(--fs-color-border);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--fs-color-muted);
+    font: inherit;
+    cursor: pointer;
+}
+
+.user-signout:hover {
+    color: var(--fs-color-text);
+}

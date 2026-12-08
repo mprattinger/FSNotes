@@ -1,0 +1,52 @@
+@page "/access-denied"
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@layout EmptyLayout
+@using FSNotes.Web.Common.Layout
+@using FSNotes.Web.Infrastructure.Auth
+
+<PageTitle>Access denied · FSNotes</PageTitle>
+
+<main class="denied">
+    <div class="card">
+        <span class="mark">N</span>
+        <h1>No access to FSNotes</h1>
+
+        @if (userKey is null)
+        {
+            <p>You are not signed in.</p>
+            <a class="button primary" href="authentication/login?returnUrl=%2F">Sign in</a>
+        }
+        else
+        {
+            <p>
+                You are signed in as <strong>@displayName</strong>, but this account is not allowed to use FSNotes.
+                If it should be, add this user key to <code>Auth:AllowedUsers</code>:
+            </p>
+            <code class="key">@userKey</code>
+
+            <div class="actions">
+                <a class="button" href="authentication/login?returnUrl=%2F">Use another account</a>
+                <form action="authentication/logout" method="post">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="returnUrl" value="/access-denied" />
+                    <button type="submit" class="button">Sign out</button>
+                </form>
+            </div>
+        }
+    </div>
+</main>
+
+@code {
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    private string? userKey;
+    private string? displayName;
+
+    protected override void OnInitialized()
+    {
+        userKey = UserKey.TryFrom(HttpContext.User);
+        displayName = UserKey.DisplayName(HttpContext.User);
+    }
+}
