@@ -1,0 +1,12 @@
+@* The signed-in user and sign-out. The host provides the auth state and the POST authentication/logout endpoint. *@
+<AuthorizeView>
+    <Authorized>
+        <div class="user">
+            <span class="user-name" title="@context.User.Identity?.Name">@(context.User.FindFirst("name")?.Value ?? context.User.Identity?.Name)</span>
+            <form action="authentication/logout" method="post">
+                <AntiforgeryToken />
+                <button type="submit" class="user-signout">Sign out</button>
+            </form>
+        </div>
+    </Authorized>
+</AuthorizeView>
