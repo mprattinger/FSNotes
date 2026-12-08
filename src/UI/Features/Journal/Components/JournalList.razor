@@ -29,7 +29,7 @@
 
 @code {
     [Parameter]
-    public IReadOnlyList<JournalEntity> Entries { get; set; } = [];
+    public IReadOnlyList<JournalEntryDto> Entries { get; set; } = [];
 
     [Parameter]
     public bool Loading { get; set; }
@@ -41,11 +41,11 @@
     public Guid ActiveId { get; set; }
 
     [Parameter]
-    public EventCallback<JournalEntity> OnEdit { get; set; }
+    public EventCallback<JournalEntryDto> OnEdit { get; set; }
 
     [Parameter]
-    public EventCallback<JournalEntity> OnPromote { get; set; }
+    public EventCallback<JournalEntryDto> OnPromote { get; set; }
 
     [Parameter]
-    public EventCallback<JournalEntity> OnDelete { get; set; }
+    public EventCallback<JournalEntryDto> OnDelete { get; set; }
 }

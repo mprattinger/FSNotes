@@ -10,6 +10,11 @@ public abstract class Entity
 
     public DateTime UpdatedAt { get; private set; }
 
+    /// <summary>
+    /// Concurrency token. Mapped to PostgreSQL's xmin system column, changes on every update.
+    /// </summary>
+    public uint Version { get; private set; }
+
     protected Entity(Guid id)
     {
         Id = id;

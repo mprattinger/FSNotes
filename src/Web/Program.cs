@@ -1,5 +1,5 @@
 using FSNotes.Core;
-using FSNotes.Core.Infrastructure;
+using FSNotes.Web.Infrastructure; // the Core infrastructure is added by AddCore()
 using FSNotes.UI;
 using FSNotes.Web.Common;
 using FSNotes.Web.Common.Layout;
@@ -36,6 +36,7 @@ app.UseAntiforgery();
 app.UseStaticFiles();
 
 app.MapStaticAssets();
+app.MapFeatures();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode()
     .AddAdditionalAssemblies(typeof(Extensions).Assembly);

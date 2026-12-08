@@ -1,3 +1,4 @@
+@inject IDateTimeProvider Clock
 
 <FsPanel Class="journal-editor"
          Title="@(IsEditing ? $"Journal · {editingName}" : "Journal")"
@@ -22,6 +23,7 @@
 
 @code {
     private Guid editingId = Guid.Empty;
+    private uint editingVersion;
     private string editingName = "";
     private string text = "";
 
@@ -29,10 +31,11 @@
     private string originalText = "";
 
     /// <summary>
-    /// Raised when the user clicks Save/Update. Id is empty for a new entry.
+    /// Raised when the user clicks Save/Update. Id is empty for a new entry,
+    /// otherwise the entry being edited (with the version it was loaded with).
     /// </summary>
     [Parameter]
-    public EventCallback<JournalEntity> OnSave { get; set; }
+    public EventCallback<JournalEditorSave> OnSave { get; set; }
 
     [Parameter]
     public bool Busy { get; set; }
@@ -42,12 +45,13 @@
     public bool IsDirty => text != originalText;
 
     /// <summary>
-    /// Moves an existing entry into the editor.
+    /// Moves an existing entry into the editor. Saving then updates that entry.
     /// </summary>
-    public void Load(JournalEntity entry)
+    public void Load(JournalEntryDto entry)
     {
         editingId = entry.Id;
-        editingName = entry.Text;
+        editingVersion = entry.Version;
+        editingName = Clock.FormatLocal(entry.CreatedAtUtc);
         text = originalText = entry.Text;
         StateHasChanged();
     }
@@ -55,9 +59,11 @@
     public void Reset()
     {
         editingId = Guid.Empty;
+        editingVersion = 0;
         editingName = "";
         text = originalText = "";
+        StateHasChanged();
     }
 
-    private Task Save() => OnSave.InvokeAsync(new JournalEntity(text));
+    private Task Save() => OnSave.InvokeAsync(new JournalEditorSave(editingId, editingVersion, text));
 }

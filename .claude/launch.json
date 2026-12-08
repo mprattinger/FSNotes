@@ -6,6 +6,12 @@
       "runtimeExecutable": "dotnet",
       "runtimeArgs": ["run", "--project", "src/Web", "--launch-profile", "http"],
       "port": 5201
+    },
+    {
+      "name": "fsnotes-apphost",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": ["run", "--project", "src/Aspire/AppHost", "--launch-profile", "https"],
+      "port": 17247
     }
   ]
 }

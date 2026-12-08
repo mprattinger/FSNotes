@@ -1,11 +1,9 @@
-﻿@page "/"
-@using FSNotes.Core.Features.Storage.Interfaces
+@page "/"
 @using FSNotes.UI.Common.Contexts
 @using FSNotes.UI.Features.Journal.Components
-@using FSNotes.UI.Features.Notes
 @using FSNotes.UI.Features.Storage.Components
 @inject IJournalService JournalService
-@inject IStorageService StorageService
+@inject IDateTimeProvider Clock
 @inject FsToastService Toasts
 
 <PageTitle>Journal - FSNotes</PageTitle>
@@ -28,7 +26,7 @@
 <FsYesNoModal @ref="confirm" />
 
 @code {
-    private IReadOnlyList<JournalEntity> entries = [];
+    private IReadOnlyList<JournalEntryDto> entries = [];
     private bool loading = true;
     private bool busy;
     private Guid activeId;
@@ -56,7 +54,7 @@
         catch (Exception ex)
         {
             entries = [];
-            Toasts.Show(ex.Message, FsToastStyle.Danger, title: "Could not load the journal");
+            Toasts.Show(UiErrors.Message(ex), FsToastStyle.Danger, title: "Could not load the journal");
         }
         finally
         {
@@ -64,27 +62,33 @@
         }
     }
 
-    private async Task SaveAsync(JournalEntity entry)
+    private async Task SaveAsync(JournalEditorSave save)
     {
-        if (string.IsNullOrWhiteSpace(entry.Text))
+        if (string.IsNullOrWhiteSpace(save.Text))
         {
             return;
         }
 
         await RunBusyAsync(async () =>
         {
-            var isUpdate = entry.Id != Guid.Empty;
-            await JournalService.SaveAsync(entry);
+            if (save.IsNew)
+            {
+                await JournalService.CreateAsync(save.Text);
+            }
+            else
+            {
+                await JournalService.UpdateAsync(save.Id, save.Text, save.Version);
+            }
 
             editor.Reset();
             activeId = Guid.Empty;
             await ReloadAsync();
 
-            Toasts.Show(isUpdate ? "Entry updated." : "Entry saved.", FsToastStyle.Success);
+            Toasts.Show(save.IsNew ? "Entry saved." : "Entry updated.", FsToastStyle.Success);
         }, "Could not save the entry");
     }
 
-    private async Task EditAsync(JournalEntity entry)
+    private async Task EditAsync(JournalEntryDto entry)
     {
         if (editor.IsDirty && editor.EditingId != entry.Id)
         {
@@ -102,9 +106,9 @@
         await editorAnchor.FocusAsync();
     }
 
-    private async Task DeleteAsync(JournalEntity entry)
+    private async Task DeleteAsync(JournalEntryDto entry)
     {
-        var ok = await confirm.Open("Delete entry?", $"Delete the journal entry from {entry.Text}? This cannot be undone.");
+        var ok = await confirm.Open("Delete entry?", $"Delete the journal entry from {Clock.FormatLocal(entry.CreatedAtUtc)}? This cannot be undone.");
         if (!ok)
         {
             return;
@@ -120,65 +124,36 @@
         }, "Could not delete the entry");
     }
 
-    private async Task PromoteAsync(JournalEntity entry)
+    private async Task PromoteAsync(JournalEntryDto entry)
     {
         var picked = await folderSelector.PickFolderAsync();
-        if (picked is not string relativeFolder)
+        if (picked is not FolderSelector.FolderPick pick)
         {
             return;
-        }
-
-        string folder;
-        try
-        {
-            folder = StorageService.ResolveFolder(relativeFolder);
-        }
-        catch (Exception ex)
-        {
-            Toasts.Show(ex.Message, FsToastStyle.Danger, title: "Invalid folder");
-            return;
-        }
-
-        //Journal entries have no title: the note is named after the entry's date and time
-        //(':' is not allowed in file names, so the file name uses '-' for the time)
-        var noteName = NoteNames.ToFileName($"{entry.CreatedAt?.ToLocalTime():yyyy-MM-dd HH-mm}", "Journal");
-
-        if (StorageService.NoteExistsInFolder(noteName, folder))
-        {
-            var overwrite = await confirm.Open("Note already exists",
-                $"A note \"{noteName}\" already exists in this folder. Overwrite it? Choose No to keep both.");
-
-            if (!overwrite)
-            {
-                noteName = GetFreeNoteName(noteName, folder);
-            }
         }
 
         await RunBusyAsync(async () =>
         {
-            var content = $"# {entry.Text}{Environment.NewLine}{Environment.NewLine}{entry.Text}";
-            StorageService.CreateNote(noteName, folder, content);
+            PromoteResult result;
+            try
+            {
+                result = await JournalService.PromoteToNoteAsync(entry.Id, pick.FolderId, NoteConflict.Fail);
+            }
+            catch (NameConflictException ex)
+            {
+                var overwrite = await confirm.Open("Note already exists",
+                    $"A note \"{ex.Name}\" already exists in this folder. Overwrite it? Choose No to keep both.");
 
-            //Only remove the journal entry once the note is written
-            await JournalService.DeleteAsync(entry.Id);
+                result = await JournalService.PromoteToNoteAsync(entry.Id, pick.FolderId,
+                    overwrite ? NoteConflict.Overwrite : NoteConflict.KeepBoth);
+            }
+
             ResetEditorIfEditing(entry.Id);
-
             Context?.NotifyStorageUpdated();
             await ReloadAsync();
 
-            Toasts.Show($"\"{noteName}\" was created.", FsToastStyle.Success, title: "Promoted to note");
+            Toasts.Show($"\"{result.NoteTitle}\" was created.", FsToastStyle.Success, title: "Promoted to note");
         }, "Could not promote the entry");
-    }
-
-    private string GetFreeNoteName(string baseName, string folder)
-    {
-        var counter = 2;
-        var name = $"{baseName} ({counter})";
-        while (StorageService.NoteExistsInFolder(name, folder))
-        {
-            name = $"{baseName} ({++counter})";
-        }
-        return name;
     }
 
     private void ResetEditorIfEditing(Guid id)
@@ -201,9 +176,16 @@
         {
             await action();
         }
+        catch (ConcurrencyException ex)
+        {
+            Toasts.Show(UiErrors.Message(ex) + " The latest version was loaded.", FsToastStyle.Warning, title: errorTitle);
+            editor.Reset();
+            activeId = Guid.Empty;
+            await ReloadAsync();
+        }
         catch (Exception ex)
         {
-            Toasts.Show(ex.Message, FsToastStyle.Danger, title: errorTitle);
+            Toasts.Show(UiErrors.Message(ex), FsToastStyle.Danger, title: errorTitle);
         }
         finally
         {

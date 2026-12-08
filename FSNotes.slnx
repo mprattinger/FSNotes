@@ -17,4 +17,7 @@
   <Folder Name="/src/Web/">
     <Project Path="src/Web/FSNotes.Web.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FSNotes.Tests/FSNotes.Tests.csproj" />
+  </Folder>
 </Solution>

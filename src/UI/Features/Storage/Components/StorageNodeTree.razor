@@ -1,123 +1,242 @@
-﻿@using FSNotes.Core.Features.Storage.Interfaces
+@using Microsoft.JSInterop
 @using FSNotes.UI.Common.Contexts
-@inject IStorageService StorageService
+@inject IFolderService FolderService
+@inject INoteService NoteService
 @inject NavigationManager NavigationManager
-@implements IDisposable
+@inject FsToastService Toasts
+@inject IJSRuntime JS
+@implements IAsyncDisposable
 
 <div>
-    <div class="tree-header">
+    <div class="tree-header" @ref="headerElement">
         <div class="tree-label">NOTES</div>
         <FsContextMenu AccessibleLabel="Add to notes root">
             <Icon><Plus /></Icon>
             <ChildContent>
                 <div class="plus-container">
-                    <FsButton Appearance="FsAppearance.Secondary" OnClick="async () => await newFolder(StorageService.RootTree)">Neuer Ordner</FsButton>
-                    <FsButton Appearance="FsAppearance.Primary" OnClick="async () => await newNote(StorageService.RootTree)">Neue Notiz</FsButton>
+                    <FsButton Appearance="FsAppearance.Secondary" OnClick="async () => await newFolder(null)">Neuer Ordner</FsButton>
+                    <FsButton Appearance="FsAppearance.Primary" OnClick="() => newNote(null)">Neue Notiz</FsButton>
                 </div>
             </ChildContent>
         </FsContextMenu>
     </div>
 
-    <FsTree TItem="StorageNode" Items="_items" AccessibleLabel="Notes" ItemClickRequested="RequestClick" ItemClicked="Clicked">
-        <Actions Context="node">
-            @if (!node.Value!.IsFile)
+    <div class="tree-search">
+        <FsText Label="Search" Type="search" Value="@searchTerm" ValueChanged="OnSearchChanged" ValueExpression="() => searchTerm" UpdateOnInput="true" />
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(searchTerm))
+    {
+        <ul class="search-results" aria-label="Search results">
+            @if (searchResults.Count == 0)
             {
-                <FsContextMenu>
-                    <Icon><Plus /></Icon>
+                <li class="search-empty">@(searching ? "Searching..." : "No notes found.")</li>
+            }
+            @foreach (var hit in searchResults)
+            {
+                <li>
+                    <a href="@($"/notes/{hit.Id}")">
+                        <span class="search-title">@hit.Title</span>
+                        @if (hit.FolderPath.Length > 0)
+                        {
+                            <span class="search-path">@hit.FolderPath</span>
+                        }
+                    </a>
+                </li>
+            }
+        </ul>
+    }
+
+    @* Always rendered (hidden while searching) so the drop-zone script keeps its element *@
+    <div @ref="treeHost" class="tree-host @(string.IsNullOrWhiteSpace(searchTerm) ? "" : "tree-hidden")">
+        <FsTree TItem="TreeNodeDto" Items="_items" AccessibleLabel="Notes" ItemClickRequested="RequestClick" ItemClicked="Clicked" ItemDropped="Dropped">
+            <Actions Context="node">
+                @if (!node.Value!.IsNote)
+                {
+                    <FsContextMenu AccessibleLabel="@($"Add to {node.Value.Name}")">
+                        <Icon><Plus /></Icon>
+                        <ChildContent>
+                            <div class="plus-container">
+                                <FsButton Appearance="FsAppearance.Secondary" OnClick="async () => await newFolder(node.Value!.Id)">Neuer Ordner</FsButton>
+                                <FsButton Appearance="FsAppearance.Primary" OnClick="() => newNote(node.Value!.Id)">Neue Notiz</FsButton>
+                            </div>
+                        </ChildContent>
+                    </FsContextMenu>
+                }
+                <FsContextMenu AccessibleLabel="@($"More actions for {node.Value.Name}")">
+                    <Icon><Ellipsis /></Icon>
                     <ChildContent>
                         <div class="plus-container">
-                            <FsButton Appearance="FsAppearance.Secondary" OnClick="async () => await newFolder(node.Value!)">Neuer Ordner</FsButton>
-                            <FsButton Appearance="FsAppearance.Primary" OnClick="async () => await newNote(node.Value!)">Neue Notiz</FsButton>
+                            @if (!node.Value.IsNote)
+                            {
+                                <FsButton Appearance="FsAppearance.Secondary" OnClick="async () => await renameFolder(node.Value!)">Umbenennen</FsButton>
+                            }
+                            <FsButton Appearance="FsAppearance.Danger" OnClick="async () => await delete(node.Value!)">Löschen</FsButton>
                         </div>
                     </ChildContent>
                 </FsContextMenu>
-            }
-            <FsContextMenu>
-                <Icon><Ellipsis /></Icon>
-                <ChildContent>
-                    <div class="ellipse-container">
-                        <div role="menuitem">New Folder</div>
-                        <div>New Note</div>
-                    </div>
-                </ChildContent>
-            </FsContextMenu>
-        </Actions>
-    </FsTree>
+            </Actions>
+        </FsTree>
+    </div>
 </div>
 
 <AskForFolder @ref="askForFolder" />
+<FsYesNoModal @ref="confirm" />
 
 @code {
-    private IReadOnlyList<FsTreeItem<StorageNode>> _items = [];
+    private IReadOnlyList<FsTreeItem<TreeNodeDto>> _items = [];
     private AskForFolder askForFolder = default!;
+    private FsYesNoModal confirm = default!;
+
+    private string searchTerm = "";
+    private bool searching;
+    private IReadOnlyList<NoteSearchResultDto> searchResults = [];
+    private CancellationTokenSource? searchCts;
+
+    private ElementReference headerElement;
+    private ElementReference treeHost;
+    private IJSObjectReference? dropZoneModule;
+    private IJSObjectReference? dropZone;
+    private DotNetObjectReference<StorageNodeTree>? selfReference;
 
     [CascadingParameter]
     public ApplicationContext? Context { get; set; }
 
-    override protected void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         if (Context is not null)
         {
             Context.StorageUpdated += onContextChanged;
         }
 
-        _items = CreateTreeItems(StorageService.RootTree.Children);
+        await LoadTreeAsync();
     }
 
-    private void RequestClick(FsTreeItemClickRequestEventArgs<StorageNode> args)
+    private async Task LoadTreeAsync()
     {
-        if (args.Item.Value!.IsFile)
+        try
         {
-            args.Decision = FsTreeDecision.Allow;
-            return;
+            _items = CreateTreeItems(await FolderService.GetTreeAsync());
         }
-
-        args.Decision = FsTreeDecision.Deny;
-    }
-
-    private void Clicked(FsTreeItemClickedEventArgs<StorageNode> args)
-    {
-        NavigationManager.NavigateTo($"/notes/{Uri.EscapeDataString(args.Item.Value!.FullPath)}");
-    }
-
-    private void ExpansionRequested(FsTreeExpansionRequestEventArgs<StorageNode> args)
-    {
-        if (args.Item.Value!.IsFile)
+        catch (Exception ex)
         {
-            args.Decision = FsTreeDecision.Deny;
-            return;
+            Toasts.Show(UiErrors.Message(ex), FsToastStyle.Danger, title: "Could not load the notes");
         }
-        args.Decision = FsTreeDecision.Allow;
+    }
+
+    private void RequestClick(FsTreeItemClickRequestEventArgs<TreeNodeDto> args)
+    {
+        args.Decision = args.Item.Value!.IsNote ? FsTreeDecision.Allow : FsTreeDecision.Deny;
+    }
+
+    private void Clicked(FsTreeItemClickedEventArgs<TreeNodeDto> args)
+    {
+        NavigationManager.NavigateTo($"/notes/{args.Item.Value!.Id}");
     }
 
     void onContextChanged()
     {
-        StorageService.Refresh();
-
-        _items = CreateTreeItems(StorageService.RootTree.Children);
-
-        _ = InvokeAsync(StateHasChanged);
+        _ = InvokeAsync(async () =>
+        {
+            await LoadTreeAsync();
+            if (!string.IsNullOrWhiteSpace(searchTerm))
+            {
+                await RunSearchAsync(searchTerm);
+            }
+            StateHasChanged();
+        });
     }
 
-    private static IReadOnlyList<FsTreeItem<StorageNode>> CreateTreeItems(IEnumerable<StorageNode> nodes)
+    private static IReadOnlyList<FsTreeItem<TreeNodeDto>> CreateTreeItems(IEnumerable<TreeNodeDto> nodes)
     {
         return nodes.Select(CreateTreeItem).ToList();
     }
 
-    private static FsTreeItem<StorageNode> CreateTreeItem(StorageNode node)
+    private static FsTreeItem<TreeNodeDto> CreateTreeItem(TreeNodeDto node)
     {
-        return new FsTreeItem<StorageNode>
+        return new FsTreeItem<TreeNodeDto>
         {
             Value = node,
             Text = node.Name,
-            Id = node.FullPath,
+            Id = node.Id.ToString(),
             ShowActions = true,
-            IsExpandable = !node.IsFile,
+            IsExpandable = !node.IsNote,
+            //Notes and folders can be dragged; only folders take drops
+            IsDraggable = true,
+            CanAcceptDrop = !node.IsNote,
             Children = CreateTreeItems(node.Children)
         };
     }
 
-    private async Task newFolder(StorageNode parent)
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        try
+        {
+            dropZoneModule = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/FSNotes.UI/Features/Storage/Components/StorageNodeTree.razor.js");
+            selfReference = DotNetObjectReference.Create(this);
+            dropZone = await dropZoneModule.InvokeAsync<IJSObjectReference>("init", headerElement, treeHost, selfReference);
+        }
+        catch (JSDisconnectedException)
+        {
+            //Circuit gone while starting up
+        }
+    }
+
+    /// <summary>
+    /// Drop onto a folder in the tree.
+    /// </summary>
+    private async Task Dropped(FsTreeDropEventArgs<TreeNodeDto> args)
+    {
+        await MoveAsync(args.Item.Value!, args.TargetParent?.Value?.Id);
+    }
+
+    /// <summary>
+    /// Drop onto the tree header = move to the top level.
+    /// </summary>
+    [JSInvokable]
+    public async Task DropOnRootAsync(string id)
+    {
+        if (FindNode(_items, id) is { } node)
+        {
+            await MoveAsync(node, null);
+            StateHasChanged();
+        }
+    }
+
+    private async Task MoveAsync(TreeNodeDto node, Guid? targetFolderId)
+    {
+        try
+        {
+            if (node.IsNote)
+                await NoteService.MoveAsync(node.Id, targetFolderId);
+            else
+                await FolderService.MoveAsync(node.Id, targetFolderId);
+        }
+        catch (Exception ex)
+        {
+            Toasts.Show(UiErrors.Message(ex), FsToastStyle.Danger, title: $"Could not move \"{node.Name}\"");
+        }
+
+        //Reload in any case: the tree sees the move as applied once the item has its new parent
+        await LoadTreeAsync();
+    }
+
+    private static TreeNodeDto? FindNode(IEnumerable<FsTreeItem<TreeNodeDto>> items, string id)
+    {
+        foreach (var item in items)
+        {
+            if (item.Id == id)
+                return item.Value;
+            if (FindNode(item.Children, id) is { } found)
+                return found;
+        }
+        return null;
+    }
+
+    private async Task newFolder(Guid? parentId)
     {
         var folderName = await askForFolder.AskForFolderName();
         if (string.IsNullOrWhiteSpace(folderName))
@@ -125,21 +244,148 @@
             return;
         }
 
-        StorageService.CreateFolder(folderName, parent.FullPath);
-
-        Context?.NotifyStorageUpdated();
+        try
+        {
+            await FolderService.CreateAsync(folderName, parentId);
+            Context?.NotifyStorageUpdated();
+        }
+        catch (Exception ex)
+        {
+            Toasts.Show(UiErrors.Message(ex), FsToastStyle.Danger, title: "Could not create the folder");
+        }
     }
 
-    private async Task newNote(StorageNode parent)
+    private async Task renameFolder(TreeNodeDto folder)
     {
-        NavigationManager.NavigateTo($"/notes/{Uri.EscapeDataString(parent.FullPath)}");
+        var name = await askForFolder.AskForFolderName("Ordner umbenennen", folder.Name);
+        if (string.IsNullOrWhiteSpace(name) || name == folder.Name)
+        {
+            return;
+        }
+
+        try
+        {
+            await FolderService.RenameAsync(folder.Id, name);
+            Context?.NotifyStorageUpdated();
+        }
+        catch (Exception ex)
+        {
+            Toasts.Show(UiErrors.Message(ex), FsToastStyle.Danger, title: "Could not rename the folder");
+        }
     }
 
-    public void Dispose()
+    private async Task delete(TreeNodeDto node)
     {
+        try
+        {
+            if (node.IsNote)
+            {
+                if (!await confirm.Open("Delete note?", $"Delete the note \"{node.Name}\"? This cannot be undone."))
+                    return;
+
+                await NoteService.DeleteAsync(node.Id);
+                Context?.NotifyStorageUpdated();
+
+                //Leave the page of the deleted note
+                if (NavigationManager.Uri.Contains(node.Id.ToString(), StringComparison.OrdinalIgnoreCase))
+                {
+                    NavigationManager.NavigateTo("/");
+                }
+                return;
+            }
+
+            var (folders, notes) = await FolderService.CountContentAsync(node.Id);
+            var content = folders + notes == 0
+                ? ""
+                : $" It contains {folders} folder(s) and {notes} note(s), they will be deleted too.";
+            if (!await confirm.Open("Delete folder?", $"Delete the folder \"{node.Name}\"?{content} This cannot be undone."))
+                return;
+
+            await FolderService.DeleteAsync(node.Id, recursive: true);
+            Context?.NotifyStorageUpdated();
+
+            //The open note may have been inside the deleted folder
+            if (notes > 0 && new Uri(NavigationManager.Uri).AbsolutePath.StartsWith("/notes/", StringComparison.OrdinalIgnoreCase))
+            {
+                NavigationManager.NavigateTo("/");
+            }
+        }
+        catch (Exception ex)
+        {
+            Toasts.Show(UiErrors.Message(ex), FsToastStyle.Danger, title: "Could not delete");
+        }
+    }
+
+    private void newNote(Guid? folderId)
+    {
+        NavigationManager.NavigateTo(folderId is { } id ? $"/notes/new?folder={id}" : "/notes/new");
+    }
+
+    private async Task OnSearchChanged(string? value)
+    {
+        searchTerm = value ?? "";
+        await RunSearchAsync(searchTerm);
+    }
+
+    private async Task RunSearchAsync(string term)
+    {
+        searchCts?.Cancel();
+        searchCts = new CancellationTokenSource();
+        var token = searchCts.Token;
+
+        if (string.IsNullOrWhiteSpace(term))
+        {
+            searchResults = [];
+            return;
+        }
+
+        searching = true;
+        try
+        {
+            //Small debounce while typing
+            await Task.Delay(250, token);
+            searchResults = await NoteService.SearchAsync(term, cancellationToken: token);
+        }
+        catch (OperationCanceledException)
+        {
+            //A newer search replaced this one
+        }
+        catch (Exception ex)
+        {
+            Toasts.Show(UiErrors.Message(ex), FsToastStyle.Danger, title: "Search failed");
+        }
+        finally
+        {
+            if (!token.IsCancellationRequested)
+            {
+                searching = false;
+            }
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        searchCts?.Cancel();
         if (Context is not null)
         {
             Context.StorageUpdated -= onContextChanged;
         }
+
+        try
+        {
+            if (dropZone is not null)
+            {
+                await dropZone.InvokeVoidAsync("dispose");
+                await dropZone.DisposeAsync();
+            }
+            if (dropZoneModule is not null)
+                await dropZoneModule.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            //Circuit already gone, nothing to clean up in the browser
+        }
+
+        selfReference?.Dispose();
     }
 }
